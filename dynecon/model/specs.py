@@ -66,6 +66,9 @@ class AR1Shock:
     log: bool = False
     method: Literal["rouwenhorst", "tauchen"] = "rouwenhorst"
     normalize: bool = False  # divide the values by their stationary mean (unit-mean income)
+    width: float = (
+        3.0  # Tauchen only: outermost grid points in unconditional sds (Rouwenhorst ignores it)
+    )
 
 
 @dataclass(frozen=True)

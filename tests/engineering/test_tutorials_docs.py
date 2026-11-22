@@ -17,7 +17,9 @@ def test_ten_tutorials_exist() -> None:
 @pytest.mark.slow
 @pytest.mark.parametrize("path", TUTORIALS, ids=lambda p: p.name)
 def test_tutorial_runs(path: Path) -> None:
-    if "import jax" in path.read_text(encoding="utf-8"):
+    text = path.read_text(encoding="utf-8")
+    # the exact-derivative modules import JAX themselves, so "import jax" alone is not the test
+    if any(w in text for w in ("import jax", "estimation.sensitivity", "smm_exact")):
         pytest.importorskip("jax.numpy")
     proc = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "run_tutorials.py"), path.name[:2]],

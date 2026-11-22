@@ -27,6 +27,7 @@ from dynecon.solvers.perturbation.klein import klein_solve
 from dynecon.solvers.perturbation.steady_state import linearize, steady_state
 from dynecon.solvers.registry import SOLVERS, resolve_config
 from dynecon.utils.provenance import collect_provenance
+from dynecon.utils.validation import check_finite
 
 __all__ = [
     "PerturbationConfig",
@@ -47,8 +48,8 @@ class PerturbationConfig:
     fd_eps: float = 1e-6
 
     def __post_init__(self) -> None:
-        if not self.ss_tol > 0.0 or not self.fd_eps > 0.0:
-            raise ValidationError("ss_tol and fd_eps must be strictly positive")
+        check_finite(self.ss_tol, "ss_tol", positive=True)
+        check_finite(self.fd_eps, "fd_eps", positive=True)
 
 
 def solve_perturbation(

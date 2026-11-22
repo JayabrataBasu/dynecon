@@ -17,7 +17,9 @@ import numpy as np
 from dynecon.core.errors import ValidationError
 from dynecon.core.solution import Solution
 from dynecon.model import Model, Param
+from dynecon.models._equilibrium_helpers import open_unit
 from dynecon.models.registry import register, split_overrides
+from dynecon.utils.validation import check_finite, check_int
 
 __all__ = [
     "ANALYTIC",
@@ -43,8 +45,12 @@ def reservation_wage_uniform(beta: float, c: float) -> float:
 
     Solves ``k w^2 - (2k + 1) w + (k + c) = 0`` with ``k = beta / (2 (1 - beta))``.
     """
+    beta, c = open_unit(beta, "beta"), check_finite(c, "c")
     k = beta / (2.0 * (1.0 - beta))
-    return float(((2 * k + 1) - math.sqrt((2 * k + 1) ** 2 - 4 * k * (k + c))) / (2 * k))
+    disc = 4.0 * k + 1.0 - 4.0 * k * c  # (2k + 1)^2 - 4k(k + c) without squaring large numbers
+    if disc < 0.0:
+        raise ValidationError(f"c = {c} is too large for an interior reservation wage")
+    return float(((2.0 * k + 1.0) - math.sqrt(disc)) / (2.0 * k))
 
 
 ANALYTIC = {"reservation_wage_uniform": reservation_wage_uniform}
@@ -63,9 +69,7 @@ def build(**overrides: Any) -> Model:
     opts = split_overrides(
         overrides, {**{k: v.value for k, v in PARAMS.items()}, **DEFAULTS}, "model"
     )
-    n = int(opts["n_w"])
-    if n < 2:
-        raise ValidationError("n_w must be >= 2")
+    n = check_int(opts["n_w"], "n_w", 2, 1500)  # transition tensor is 2*(2n)^2 floats
     w = _wages(n)
 
     def reward(p: Any) -> np.ndarray:

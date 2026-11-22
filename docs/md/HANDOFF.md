@@ -60,10 +60,7 @@ filters/plots/experiments/welfare, benchmarks and docs. It was built by followin
 1. Create the GitHub environment `pypi` (repo Settings -> Environments), push, and watch the CI matrix
    run; fix whatever fails on Python 3.10-3.12 / Linux / macOS (first real run).
 2. Update local `origin`: `git remote set-url origin https://github.com/JayabrataBasu/dynecon.git`.
-3. **Commit trailers:** every commit made in the build session ends with
-   `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`. To appear as sole author on GitHub,
-   strip these from the history **before the first push** (rewrites history; safe only while unpushed).
-4. Decide when to publish: publish a GitHub release (runs `release.yml`) after the human review gates in
+3. Decide when to publish: publish a GitHub release (runs `release.yml`) after the human review gates in
    the plan (Review-2/3/4, release candidate, soak). Consider bumping the version from `0.1.0.dev0`
    to `1.0.0rc1` first (edit `dynecon/_version.py`, CHANGELOG, `CITATION.cff`).
 5. Unticked plan steps: P10.13 (optional QuantEcon cross-check), P15.5 (profile the three slowest

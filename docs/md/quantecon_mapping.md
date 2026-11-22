@@ -20,7 +20,7 @@ Only the cross-checks in [crosscheck](crosscheck.md) are evidence of numerical a
 | `discrete_var` (multivariate AR) | none | Absent | |
 | `std_norm_cdf` | scipy | Out of scope | |
 | `MarkovChain` (class) | `numerics.MarkovChain` | Equivalent | cross-checked on 40 random chains: classes, recurrence, irreducibility, aperiodicity, stationary distributions |
-| `MarkovChain.is_irreducible`, `communication_classes`, `recurrent_classes`, `is_aperiodic`, `period` | same properties on `MarkovChain` | Equivalent | `cyclic_classes` not implemented |
+| `MarkovChain.is_irreducible`, `communication_classes`, `recurrent_classes`, `is_aperiodic`, `period`, `cyclic_classes`, `cdfs`, `get_index` | same members on `MarkovChain` | Equivalent | the three added members were cross-checked on 60 random chains (periodic ones included); QuantEcon returns state *values* in class lists where Dynecon returns state *indices*; `digraph` (needs networkx) is not implemented |
 | `mc_compute_stationary` (one per recurrent class) | `MarkovChain.stationary_distributions` | Equivalent | |
 | `gth_solve` | inside `stationary_distribution` | Equivalent | same GTH algorithm; cross-checked |
 | `mc_sample_path`, `MarkovChain.simulate` | `numerics.simulate_markov`, `markov_paths` | Equivalent | |
@@ -53,8 +53,8 @@ Only the cross-checks in [crosscheck](crosscheck.md) are evidence of numerical a
 | `LinearStateSpace` | `solvers.perturbation` simulate and moments | Partial | `simulate_linear`, `theoretical_moments`, `irf` cover the DSGE case |
 | `LinearStateSpace.moment_sequence`, `stationary_distributions`, `geometric_sums` | `theoretical_moments` | Partial | covariances and autocovariances only |
 | `Kalman` (filter) | `estimation.kalman_filter` | Equivalent | cross-checked, 20 random systems, 1e-10 |
-| `Kalman` stationary values (`K_infinity`, `Sigma_infinity`) | internal steady-state shortcut | Partial | not exposed |
-| `Kalman` smoother | none | Absent | |
+| `Kalman.stationary_values` (`Sigma_infinity`, `K_infinity`) | `estimation.kalman_stationary` | Equivalent | `P` agrees to 1e-16; QuantEcon's `K_infinity` is the prediction gain, equal to `T @ K` of Dynecon's filtering gain `K` (checked on one system) |
+| Kalman smoother | `estimation.kalman_smoother` | Dynecon-only | QuantEcon 0.13.1 has no smoothing method on `Kalman` or `LinearStateSpace` (checked); Dynecon's Rauch-Tung-Striebel smoother is verified against the exact Gaussian conditional, with missing data |
 | `DLE` (dynamic linear economies) | none | Absent | |
 | `var_quadratic_sum`, `m_quadratic_sum` | none | Absent | |
 | Dynecon-only: Klein linear rational-expectations solver | `klein_solve`, `solve_perturbation` | Dynecon-only | verified on Smets-Wouters (mode matches Dynare) |
@@ -138,10 +138,10 @@ alone has about 60 routines.
 - **Where Dynecon replaces QuantEcon today:** discretisation, Markov simulation, the Kalman filter,
   discrete household problems, and fixed points.
 - **Where a user still needs QuantEcon:** LQ control and Riccati equations, Markov chain structure
-  (communication classes), multivariate quadrature, ARMA and spectral tools, and the Kalman smoother.
+  (communication classes), multivariate quadrature, ARMA and spectral tools.
 - **What neither covers:** aggregate shocks in heterogeneous-agent models, higher-order perturbation,
   occasionally binding constraints, continuous time.
 - **Closed since the first draft:** Markov chain class, LQ and Riccati, multivariate normal and
   lognormal quadrature, `cartesian`.
-- **Cheapest remaining gaps:** Kalman smoother, stacked Riccati system, `mlinspace`/`ckron`, ARMA and
+- **Cheapest remaining gaps:** stacked Riccati system, `mlinspace`/`ckron`, ARMA and
   spectral tools.

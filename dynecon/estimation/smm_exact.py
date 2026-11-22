@@ -28,6 +28,7 @@ from dynecon.estimation.sensitivity import (
 )
 from dynecon.model.compiled import CompiledModel
 from dynecon.solvers.equilibrium import solve_stationary_equilibrium
+from dynecon.utils.validation import check_array, check_int
 
 __all__ = ["quasi_posterior", "smm_exact"]
 
@@ -40,7 +41,29 @@ def _weights(weights: str | Array, q: int) -> tuple[str, Array]:
         if weights not in ("identity", "optimal"):
             raise ValidationError("weights must be 'identity', 'optimal' or a matrix")
         return weights, np.eye(q)
-    return "custom", np.asarray(weights, dtype=np.float64)
+    return "custom", check_array(weights, "weights", ndim=2, shape=(q, q))
+
+
+def _check_inputs(
+    model: CompiledModel,
+    free_params: Sequence[str],
+    data_moments: npt.ArrayLike,
+    omega: Array,
+    n_obs: int,
+) -> tuple[list[str], Array, Array, int]:
+    """Validated ``(names, data moments, omega, n_obs)`` shared by the estimators."""
+    names = list(free_params) if isinstance(free_params, (list, tuple)) else []
+    values = model.parameters.values
+    if not names or len(set(names)) != len(names) or any(n not in values for n in names):
+        raise ValidationError(
+            f"free_params must name distinct model parameters, got {free_params!r}"
+        )
+    m_hat = check_array(data_moments, "data_moments").ravel()
+    q, p = m_hat.size, len(names)
+    om = check_array(omega, "omega", ndim=2)
+    if q < p or om.shape != (q, q):
+        raise ValidationError(f"need q >= p moments and a ({q}, {q}) omega; got q={q}, p={p}")
+    return names, m_hat, om, check_int(n_obs, "n_obs", 1)
 
 
 def _evaluate(
@@ -110,12 +133,11 @@ def smm_exact(  # noqa: C901 - two-step estimation with inference; steps are inl
     ``patient=True`` adds a patient minority (parameters ``beta_patient``, ``patient_share``;
     see :func:`mixture_moments`).
     """
-    names = list(free_params)
-    m_hat = np.asarray(data_moments, dtype=np.float64).ravel()
+    names, m_hat, omega, n_obs = _check_inputs(model, free_params, data_moments, omega, n_obs)
     q, p = m_hat.size, len(names)
-    omega = np.asarray(omega, dtype=np.float64)
-    if q < p or omega.shape != (q, q):
-        raise ValidationError(f"need q >= p moments and a ({q}, {q}) omega; got q={q}, p={p}")
+    max_iter = check_int(max_iter, "max_iter", 1)
+    if not isinstance(patient, bool):
+        raise ValidationError("patient must be True or False")
     ps = model.parameters
     bounds = ps.bounds(names)
     counters = {"evals": 0, "failed": 0, "ok": 0}
@@ -147,7 +169,7 @@ def smm_exact(  # noqa: C901 - two-step estimation with inference; steps are inl
     res = fit(W, ps.vector(names))
     for extra in starts:
         try:
-            alt = fit(W, np.asarray(extra, dtype=np.float64))
+            alt = fit(W, check_array(extra, "start", ndim=1, shape=(p,)))
         except DyneconError:
             continue
         res = alt if alt.fun < res.fun else res
@@ -214,11 +236,9 @@ def quasi_posterior(  # noqa: C901 - one log-density with its chain rule; steps 
     density zero. With ``W = omega^-1`` and a flat prior the posterior spread approximates the
     :func:`smm_exact` standard errors.
     """
-    names = list(free_params)
-    m_hat = np.asarray(data_moments, dtype=np.float64).ravel()
-    omega = np.asarray(omega, dtype=np.float64)
-    if m_hat.size < len(names) or omega.shape != (m_hat.size, m_hat.size):
-        raise ValidationError("need q >= p moments and a (q, q) omega")
+    names, m_hat, omega, n_obs = _check_inputs(model, free_params, data_moments, omega, n_obs)
+    if not isinstance(patient, bool):
+        raise ValidationError("patient must be True or False")
     W = np.asarray(np.linalg.pinv(omega), dtype=np.float64)
     ps = model.parameters
     p = len(names)

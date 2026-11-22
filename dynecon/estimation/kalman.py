@@ -13,10 +13,18 @@ import numpy as np
 import numpy.typing as npt
 
 from dynecon.core.errors import ValidationError
+from dynecon.solvers.lq import solve_discrete_riccati
 from dynecon.solvers.perturbation.analysis import PerturbationSolution
 from dynecon.utils.validation import check_array
 
-__all__ = ["KalmanResult", "kalman_filter", "loglik_state_space"]
+__all__ = [
+    "KalmanResult",
+    "SmootherResult",
+    "kalman_filter",
+    "kalman_smoother",
+    "kalman_stationary",
+    "loglik_state_space",
+]
 
 Array = npt.NDArray[np.float64]
 
@@ -110,6 +118,67 @@ def kalman_filter(
     if not all(np.isfinite(m).all() for m in (loglik, pred_a, pred_P, filt_a, gains)):
         raise ValidationError("the filter produced non-finite values: the system is badly scaled")
     return KalmanResult(float(loglik), pred_a, pred_P, filt_a, gains, used)
+
+
+@dataclass(frozen=True)
+class SmootherResult:
+    """Output of :func:`kalman_smoother`: ``a_{t|T}`` and ``P_{t|T}`` given all observations."""
+
+    smoothed_state: Array
+    smoothed_cov: Array
+    filtered: KalmanResult
+
+
+def kalman_smoother(
+    y: npt.ArrayLike, Z: Array, H: Array, T: Array, Q: Array, a0: Array, P0: Array
+) -> SmootherResult:
+    """Fixed-interval (Rauch-Tung-Striebel) smoother: state estimates using the whole sample.
+
+    Runs :func:`kalman_filter` (same arguments, missing data allowed) and then the backward
+    recursion ``a_{t|T} = a_{t|t} + J_t (a_{t+1|T} - a_{t+1|t})`` with
+    ``J_t = P_{t|t} T' P_{t+1|t}^+``. The pseudo-inverse keeps it defined when the state noise is
+    rank deficient, as in a DSGE state vector with fewer shocks than states.
+    """
+    res = kalman_filter(y, Z, H, T, Q, a0, P0)
+    Zm, Tm = np.asarray(Z, dtype=np.float64), np.asarray(T, dtype=np.float64)
+    n_t = res.predicted_state.shape[0]
+    filt_P = res.predicted_cov - np.einsum("tij,jk,tkl->til", res.gains, Zm, res.predicted_cov)
+    a_s, P_s = res.filtered_state.copy(), filt_P.copy()
+    for t in range(n_t - 2, -1, -1):
+        J = filt_P[t] @ Tm.T @ np.linalg.pinv(res.predicted_cov[t + 1])
+        a_s[t] = res.filtered_state[t] + J @ (a_s[t + 1] - res.predicted_state[t + 1])
+        P_s[t] = filt_P[t] + J @ (P_s[t + 1] - res.predicted_cov[t + 1]) @ J.T
+        P_s[t] = 0.5 * (P_s[t] + P_s[t].T)
+    if not (np.isfinite(a_s).all() and np.isfinite(P_s).all()):
+        raise ValidationError("the smoother produced non-finite values: the system is badly scaled")
+    return SmootherResult(a_s, P_s, res)
+
+
+def kalman_stationary(Z: Array, H: Array, T: Array, Q: Array) -> tuple[Array, Array]:
+    """Steady-state predicted covariance ``P`` and Kalman gain ``K`` of a time-invariant system.
+
+    ``P`` solves the filtering Riccati equation
+    ``P = Q + T P T' - T P Z' (Z P Z' + H)^-1 Z P T'`` (the dual of the control Riccati equation,
+    solved by :func:`dynecon.solvers.lq.solve_discrete_riccati`), and ``K = P Z' (Z P Z' + H)^-1``
+    is the gain applied to the innovation once the filter has settled.
+    """
+    Z, H, T, Q = (check_array(m, nm, ndim=2) for m, nm in zip((Z, H, T, Q), "ZHTQ", strict=True))
+    n_a, n_y = T.shape[0], Z.shape[0]
+    if (
+        T.shape != (n_a, n_a)
+        or Z.shape != (n_y, n_a)
+        or H.shape != (n_y, n_y)
+        or Q.shape != (n_a, n_a)
+    ):
+        raise ValidationError("inconsistent state-space matrix shapes")
+    try:
+        P = solve_discrete_riccati(T.T, Z.T, Q, H)
+        K = P @ Z.T @ np.linalg.inv(Z @ P @ Z.T + H)
+    except np.linalg.LinAlgError as exc:
+        raise ValidationError(f"no stationary solution (singular system): {exc}") from exc
+    if not (np.isfinite(P).all() and np.isfinite(K).all()):
+        raise ValidationError("the stationary solution is not finite: the system is badly scaled")
+    return P, np.asarray(K, dtype=np.float64)
 
 
 def loglik_state_space(

@@ -11,8 +11,11 @@ from typing import Any
 
 import numpy as np
 
+from dynecon.core.errors import ValidationError
 from dynecon.model import Model, Param
+from dynecon.models._equilibrium_helpers import open_unit
 from dynecon.models.registry import register, split_overrides
+from dynecon.utils.validation import check_finite, check_int
 
 __all__ = [
     "ANALYTIC",
@@ -35,8 +38,20 @@ PARAMS: dict[str, Param] = {
 }
 
 
+def _olg_params(alpha: float, beta: float, n: float) -> tuple[float, float, float]:
+    alpha, beta, n = (
+        open_unit(alpha, "alpha"),
+        check_finite(beta, "beta", positive=True),
+        check_finite(n, "n"),
+    )
+    if n <= -1.0:
+        raise ValidationError(f"n must exceed -1, got {n}")
+    return alpha, beta, n
+
+
 def steady_state_capital(alpha: float, beta: float, n: float) -> float:
     """``k* = [beta (1 - alpha) / ((1 + beta)(1 + n))]^(1/(1 - alpha))``."""
+    alpha, beta, n = _olg_params(alpha, beta, n)
     return float((beta * (1.0 - alpha) / ((1.0 + beta) * (1.0 + n))) ** (1.0 / (1.0 - alpha)))
 
 
@@ -47,6 +62,8 @@ def _next_capital(k: Any, alpha: float, beta: float, n: float) -> Any:
 
 def iterate_capital(k0: float, periods: int, alpha: float, beta: float, n: float) -> np.ndarray:
     """Exact capital path ``k_0, ..., k_periods`` from the law of motion."""
+    alpha, beta, n = _olg_params(alpha, beta, n)
+    k0, periods = check_finite(k0, "k0", positive=True), check_int(periods, "periods", 0, 10**7)
     path = np.empty(periods + 1)
     path[0] = k0
     for t in range(periods):
@@ -59,13 +76,18 @@ def euler_steady_state(alpha: float, beta: float, n: float) -> float:
 
     from scipy.optimize import brentq
 
+    alpha, beta, n = _olg_params(alpha, beta, n)
+
     def euler(k: float) -> float:
         wage = (1.0 - alpha) * k**alpha
         saving = (1.0 + n) * k
         return float(1.0 / (wage - saving) - beta / saving)
 
     upper = ((1.0 - alpha) / (1.0 + n)) ** (1.0 / (1.0 - alpha)) * (1.0 - 1e-9)
-    return float(brentq(euler, 1e-12, upper, xtol=1e-14, rtol=1e-14))
+    try:
+        return float(brentq(euler, 1e-12, upper, xtol=1e-14, rtol=1e-14))
+    except (ValueError, ZeroDivisionError, OverflowError) as err:
+        raise ValidationError(f"no interior steady state for these parameters: {err}") from err
 
 
 ANALYTIC = {

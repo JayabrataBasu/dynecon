@@ -16,6 +16,7 @@ from dynecon.core.solution import Solution
 from dynecon.model.problems import SavingProblem
 from dynecon.numerics.interpolation import linear_interp_1d
 from dynecon.simulation.distribution import build_transition_matrix
+from dynecon.utils.validation import check_array, check_finite
 
 __all__ = ["cev", "cev_from_values", "evaluate_policy_value"]
 
@@ -53,12 +54,22 @@ def cev_from_values(
     ``sigma != 1``: ``lambda = (V_reform / V_base)^(1/(1-sigma)) - 1`` (values of the same
     sign); ``sigma == 1``: ``lambda = exp((1 - beta)(V_reform - V_base)) - 1``.
     """
-    vb, vr = np.asarray(v_base, dtype=np.float64), np.asarray(v_reform, dtype=np.float64)
-    if sigma == 1.0:
-        return np.asarray(np.expm1((1.0 - beta) * (vr - vb)), dtype=np.float64)
-    if np.any(vb * vr <= 0.0):
-        raise ValidationError("CRRA CEV needs base and reform values of the same sign")
-    return np.asarray((vr / vb) ** (1.0 / (1.0 - sigma)) - 1.0, dtype=np.float64)
+    vb, vr = check_array(v_base, "v_base"), check_array(v_reform, "v_reform")
+    sigma, beta = check_finite(sigma, "sigma"), check_finite(beta, "beta")
+    try:
+        np.broadcast_shapes(vb.shape, vr.shape)
+    except ValueError:
+        raise ValidationError(f"v_base {vb.shape} and v_reform {vr.shape} do not match") from None
+    with np.errstate(all="ignore"):
+        if sigma == 1.0:
+            out = np.expm1((1.0 - beta) * (vr - vb))
+        else:
+            if np.any(vb * vr <= 0.0):
+                raise ValidationError("CRRA CEV needs base and reform values of the same sign")
+            out = (vr / vb) ** (1.0 / (1.0 - sigma)) - 1.0
+    if not np.all(np.isfinite(out)):
+        raise ValidationError("the consumption equivalent overflows for these values")
+    return np.asarray(out, dtype=np.float64)
 
 
 def cev(base: Solution, reform: Solution, distribution: Array | None = None) -> Array | float:
@@ -95,6 +106,10 @@ def cev(base: Solution, reform: Solution, distribution: Array | None = None) -> 
                 for j in range(vr.shape[1])
             ]
         )
+        if np.shape(distribution) != vb.shape:
+            raise ValidationError(
+                f"distribution must have shape {vb.shape}, got {np.shape(distribution)}"
+            )
         eb, er = float(np.sum(distribution * vb)), float(np.sum(distribution * vr_on_base))
         return float(cev_from_values(eb, er, sigma, beta))
     if vb.shape != vr.shape:

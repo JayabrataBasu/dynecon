@@ -8,6 +8,7 @@ choices clears the market (assets supplied = capital demanded, or bonds in zero 
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from time import perf_counter
@@ -16,11 +17,12 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from dynecon.core.errors import ConvergenceError, ValidationError
+from dynecon.core.errors import ConvergenceError, GridWarning, ValidationError
 from dynecon.core.solution import Solution
 from dynecon.model.compiled import CompiledModel
 from dynecon.simulation.distribution import stationary_distribution_young
 from dynecon.solvers.api import solve
+from dynecon.utils.validation import check_finite
 
 __all__ = ["EquilibriumSolution", "solve_stationary_equilibrium"]
 
@@ -63,13 +65,15 @@ def solve_stationary_equilibrium(
     from scipy.optimize import brentq
 
     t0 = perf_counter()
-    lo, hi = bracket
+    lo, hi = check_finite(bracket[0], "bracket[0]"), check_finite(bracket[1], "bracket[1]")
+    tol = check_finite(tol, "tol", positive=True)
     if not lo < hi:
         raise ValidationError("bracket must satisfy lo < hi")
     opts = dict(solve_options or {})
     cache: dict[float, tuple[float, Solution, Array, dict[str, float]]] = {}
     history: dict[str, list[float]] = {"price": [], "excess_demand": [], "inner_iterations": []}
     last: dict[str, Any] = {"init": None}
+    grid_msgs: dict[float, list[str]] = {}
 
     def evaluate(price: float) -> float:
         key = float(price)
@@ -81,7 +85,15 @@ def solve_stationary_equilibrium(
             sol = solve(model, method=method, **kw)
             if not sol.converged:
                 raise ConvergenceError(f"household problem did not converge at {price_name}={key}")
-            mu = stationary_distribution_young(sol)
+            with warnings.catch_warnings(
+                record=True
+            ) as caught:  # grid warnings only matter at the root
+                warnings.simplefilter("always")
+                mu = stationary_distribution_young(sol)
+            grid_msgs[key] = [str(w.message) for w in caught if issubclass(w.category, GridWarning)]
+            for w in caught:
+                if not issubclass(w.category, GridWarning):
+                    warnings.warn(w.message, w.category, stacklevel=2)
             excess, agg = excess_demand(key, sol, mu)
             if sol.value is not None:
                 last["init"] = sol.value
@@ -102,6 +114,10 @@ def solve_stationary_equilibrium(
     root = float(brentq(evaluate, lo, hi, xtol=tol, rtol=4 * np.finfo(float).eps, maxiter=200))
     evaluate(root)
     excess, hh, mu, agg = cache[root]
+    for msg in grid_msgs.get(
+        root, []
+    ):  # the answer is only suspect if the ceiling binds at the root
+        warnings.warn(msg, GridWarning, stacklevel=2)
     history["inner_iterations_total"] = [float(sum(history["inner_iterations"]))]
     return EquilibriumSolution(
         method=f"equilibrium({hh.method})",

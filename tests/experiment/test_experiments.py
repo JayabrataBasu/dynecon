@@ -291,3 +291,30 @@ def test_bootstrap_ci_coverage_and_block_effect() -> None:
     assert (blk_hi - blk_lo) > 1.5 * (iid_hi - iid_lo)
     with pytest.raises(ValidationError):
         bootstrap_ci(x, np.mean, alpha=1.5)
+
+
+def test_untrusted_builder_module_is_refused(monkeypatch, tmp_path):
+    import sys
+
+    from dynecon.core.errors import ValidationError
+    from dynecon.experiment import trust_builder_module
+    from dynecon.experiment._build import TRUST_ENV, build_model
+
+    (tmp_path / "mybuilders.py").write_text(
+        "import os\nfrom dynecon.models import load\n"
+        "def make(**kw):\n    os.environ['DYNECON_RAN_UNTRUSTED'] = '1'\n    return load('rbc', **kw)\n"
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.delenv(TRUST_ENV, raising=False)
+    monkeypatch.delenv("DYNECON_RAN_UNTRUSTED", raising=False)
+    with pytest.raises(ValidationError, match="not trusted"):
+        build_model("mybuilders:make")
+    import os
+
+    assert "DYNECON_RAN_UNTRUSTED" not in os.environ  # refused before importing or running anything
+    assert "mybuilders" not in sys.modules
+    trust_builder_module("mybuilders")
+    assert build_model("mybuilders:make") is not None
+    assert build_model("dynecon.models.rbc:build") is not None  # the library's own modules
+    with pytest.raises(ValidationError):
+        trust_builder_module("a:b")

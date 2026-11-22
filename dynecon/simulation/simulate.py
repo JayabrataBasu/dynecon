@@ -23,6 +23,7 @@ from dynecon.simulation.kernels import simulate_saving_numba, simulate_saving_nu
 from dynecon.simulation.result import SimulationResult
 from dynecon.utils.jit import NUMBA_AVAILABLE
 from dynecon.utils.rng import as_generator
+from dynecon.utils.validation import check_int
 
 __all__ = ["simulate"]
 
@@ -87,8 +88,9 @@ def simulate(
             store=store,
         )
     model, prob = _saving_parts(solution)
-    if n_periods < 1 or n_agents < 1 or burn_in < 0:
-        raise ValidationError("need n_periods >= 1, n_agents >= 1, burn_in >= 0")
+    n_periods = check_int(n_periods, "n_periods")
+    n_agents = check_int(n_agents, "n_agents")
+    burn_in = check_int(burn_in, "burn_in", 0)
     total = burn_in + n_periods
     gen = as_generator(rng)
     grid = np.ascontiguousarray(solution.grids[prob.asset])

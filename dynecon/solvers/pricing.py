@@ -22,6 +22,7 @@ from dynecon.model.problems import PricingProblem
 from dynecon.numerics.fixedpoint import fixed_point
 from dynecon.solvers.registry import SOLVERS, resolve_config
 from dynecon.utils.provenance import collect_provenance
+from dynecon.utils.validation import check_array, check_finite, check_int
 
 __all__ = ["PricingConfig", "price_one_period_claim", "solve_pricing"]
 
@@ -36,8 +37,8 @@ class PricingConfig:
     max_iter: int = 10000
 
     def __post_init__(self) -> None:
-        if not self.tol > 0.0 or self.max_iter < 1:
-            raise ValidationError("tol must be positive and max_iter >= 1")
+        check_finite(self.tol, "tol", positive=True)
+        check_int(self.max_iter, "max_iter", 1)
 
 
 def _parts(model: CompiledModel) -> tuple[PricingProblem, Array, Array, Array, float]:
@@ -53,7 +54,7 @@ def price_one_period_claim(solution: Solution, payoff: npt.ArrayLike) -> Array:
     """Price today (by state) of a claim paying ``payoff[state']`` next period only."""
     assert solution.model is not None
     _, _, P, mu, beta = _parts(solution.model)
-    pay = np.asarray(payoff, dtype=np.float64)
+    pay = check_array(payoff, "payoff", ndim=1, shape=(mu.shape[0],))
     return np.asarray(beta / mu * (P @ (mu * pay)), dtype=np.float64)
 
 

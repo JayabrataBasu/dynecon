@@ -210,10 +210,18 @@ def validate_model(
 ) -> list[str]:
     """Return every problem found with a model (empty list when valid)."""
     errors: list[str] = []
+    non_numeric = False
     for name in params:
         prm = params[name]
-        if prm.bounds is not None and not prm.bounds[0] <= prm.value <= prm.bounds[1]:
+        if isinstance(prm.value, (str, bytes)) or not isinstance(
+            prm.value, (int, float, np.number)
+        ):
+            errors.append(f"parameter {name!r}={prm.value!r} is not a number")
+            non_numeric = True
+        elif prm.bounds is not None and not prm.bounds[0] <= prm.value <= prm.bounds[1]:
             errors.append(f"parameter {name!r}={prm.value} outside bounds {prm.bounds}")
+    if non_numeric:  # the problem checks compare parameter values; they need numbers
+        return errors
     if spec.problem is None:
         errors.append("no problem set: call set_problem('saving' | 'finite_dp', ...)")
     elif isinstance(spec.problem, SavingProblem):

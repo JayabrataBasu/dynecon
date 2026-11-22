@@ -26,6 +26,7 @@ from dynecon.model.problems import SavingProblem
 from dynecon.model.specs import AR1Shock, MarkovShock, ParamView
 from dynecon.simulation.distribution import lottery_weights, stationary_distribution_young
 from dynecon.solvers.api import solve
+from dynecon.utils.validation import check_finite, check_int
 
 __all__ = ["equilibrium_moments", "mixture_moments", "stationary_moments"]
 
@@ -91,7 +92,7 @@ def _interp_columns(xq: Any, xk: Any, fk: Any) -> Any:
     return jax.vmap(one, in_axes=(1, 1, 1), out_axes=1)(xq, xk, fk)
 
 
-def stationary_moments(
+def stationary_moments(  # noqa: C901 - one differentiation pipeline; steps are inline
     model: CompiledModel,
     free_params: Sequence[str],
     moment_fn: Callable[..., Any],
@@ -111,6 +112,8 @@ def stationary_moments(
     ``p`` and ``AR1Shock(rho, sigma_e)``. Raises ``ConvergenceError`` if the JAX residuals do
     not vanish at the NumPy solution, which also catches non-traceable model functions.
     """
+    tol = check_finite(tol, "tol", positive=True)
+    max_iter = check_int(max_iter, "max_iter", 1)
     prob = model.problem
     if not isinstance(prob, SavingProblem) or not prob.supports_egm:
         raise ValidationError("exact derivatives need a 'saving' problem that supports EGM")
@@ -121,8 +124,8 @@ def stationary_moments(
     names = list(free_params)
     base = dict(model.parameters.values)
     unknown = [n for n in names if n not in base]
-    if unknown or not names:
-        raise ValidationError(f"free_params must name model parameters, got {names}")
+    if unknown or not names or len(set(names)) != len(names):
+        raise ValidationError(f"free_params must name distinct model parameters, got {names}")
     a = jnp.asarray(model.grids[prob.asset])
     n_a = a.shape[0]
     n_z = model.shock_process(shock_name).values.shape[0]
@@ -193,9 +196,15 @@ def stationary_moments(
         _, mv2 = jax.linearize(lambda mu: r2(mu, C0, th0), mu0)
         by_C = jnp.stack([jax.jvp(lambda C: r2(mu0, C, th0), (C0,), (v,))[1] for v in dC.T], 1)
         dmu = -_gmres(mv2, by_C + jax.jacfwd(r2, 2)(mu0, C0, th0))
-    d_mu, d_C, d_th = jax.jacfwd(moments, (0, 1, 2))(mu0, C0, th0)
-    G = d_mu @ dmu + d_C @ dC + d_th
-    return np.asarray(moments(mu0, C0, th0)), np.asarray(G)
+    try:
+        d_mu, d_C, d_th = jax.jacfwd(moments, (0, 1, 2))(mu0, C0, th0)
+        m_out = np.asarray(moments(mu0, C0, th0), dtype=np.float64)
+    except (TypeError, ValueError) as exc:
+        raise ValidationError(f"moment_fn must return a numeric vector: {exc}") from exc
+    G = np.asarray(d_mu @ dmu + d_C @ dC + d_th)
+    if m_out.size == 0 or not (np.isfinite(m_out).all() and np.isfinite(G).all()):
+        raise ValidationError("moment_fn returned no moments or non-finite moments/derivatives")
+    return m_out, G
 
 
 def mixture_moments(
@@ -217,6 +226,8 @@ def mixture_moments(
     values = model.parameters.values
     if "beta_patient" not in values or "patient_share" not in values:
         raise ValidationError("the model needs 'beta_patient' and 'patient_share' parameters")
+    if not names or len(set(names)) != len(names) or any(n not in values for n in names):
+        raise ValidationError(f"free_params must name distinct model parameters, got {names}")
     inner = [n for n in names if n not in ("beta_patient", "patient_share")]
     if "beta" not in inner:
         inner.append("beta")
@@ -257,7 +268,14 @@ def mixture_moments(
         return jnp.ravel(jnp.asarray(out))
 
     tot = (1 - share) * s1 + share * s2
-    return np.asarray(pooled(jnp.asarray(tot))), np.asarray(jax.jacfwd(pooled)(tot)) @ dtot
+    try:
+        m_out = np.asarray(pooled(jnp.asarray(tot)), dtype=np.float64)
+        G = np.asarray(jax.jacfwd(pooled)(tot)) @ dtot
+    except (TypeError, ValueError) as exc:
+        raise ValidationError(f"moment_fn must return a numeric vector: {exc}") from exc
+    if m_out.size == 0 or not (np.isfinite(m_out).all() and np.isfinite(G).all()):
+        raise ValidationError("moment_fn returned no moments or non-finite moments/derivatives")
+    return m_out, G
 
 
 def equilibrium_moments(
@@ -278,6 +296,8 @@ def equilibrium_moments(
     baked in when the model was built, as in the built-in ``aiyagari``, is not).
     """
     names = list(free_params)
+    if not isinstance(price, str) or price in names:
+        raise ValidationError("price must be a parameter name that is not also in free_params")
 
     def both(*args: Any) -> Any:
         return jnp.concatenate(
@@ -287,5 +307,9 @@ def equilibrium_moments(
     m_all, G_all = stationary_moments(model, [price, *names], both, **options)
     if abs(m_all[0]) > 1e-6:
         raise ConvergenceError(f"model is not at equilibrium: excess demand {m_all[0]:.3g}")
+    if m_all.size < 2:
+        raise ValidationError("moment_fn returned no moments")
+    if G_all[0, 0] == 0.0:
+        raise ConvergenceError("excess demand does not depend on the price; no clearing")
     dprice = -G_all[0, 1:] / G_all[0, 0]
     return m_all[1:], G_all[1:, 1:] + np.outer(G_all[1:, 0], dprice), dprice

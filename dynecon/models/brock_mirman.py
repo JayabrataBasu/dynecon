@@ -14,6 +14,7 @@ import numpy as np
 
 from dynecon.core.errors import ValidationError
 from dynecon.model import AR1Shock, Control, Model, Param, State
+from dynecon.models._equilibrium_helpers import open_unit
 from dynecon.models.registry import register, split_overrides
 from dynecon.models.utility import log
 
@@ -32,6 +33,7 @@ DEFAULTS: dict[str, Any] = {"problem": "saving", "n_k": 200, "n_z": 7}
 
 def steady_state_capital(alpha: float, beta: float) -> float:
     """Deterministic steady-state capital ``(alpha beta)^(1/(1-alpha))``."""
+    alpha, beta = open_unit(alpha, "alpha"), open_unit(beta, "beta", right_closed=True)
     return float((alpha * beta) ** (1.0 / (1.0 - alpha)))
 
 

@@ -18,6 +18,7 @@ from dynecon.core.solution import Solution
 from dynecon.model.compiled import CompiledModel  # noqa: F401  (resolves inherited annotations)
 from dynecon.simulation.result import SimulationResult
 from dynecon.utils.rng import as_generator
+from dynecon.utils.validation import check_finite, check_int
 
 __all__ = [
     "PerturbationSolution",
@@ -81,8 +82,8 @@ def irf(
     ``x_0 = Sigma e`` (the shock hits the states at ``t = 0``); responses are deviations from
     steady state, one array of length ``horizon`` per variable.
     """
-    if horizon < 1:
-        raise ValidationError("horizon must be >= 1")
+    horizon = check_int(horizon, "horizon", 1)
+    size = check_finite(size, "size")
     k = _shock_index(solution, shock)
     x = solution.Sigma[:, k] * size
     C = solution.observation_matrix
@@ -117,6 +118,10 @@ def theoretical_moments(
     """Covariance, autocovariances and shock variance decomposition via the Lyapunov equation."""
     from scipy.linalg import solve_discrete_lyapunov
 
+    try:
+        lags = tuple(check_int(k, "lag", 0, 10**4) for k in lags)
+    except TypeError:
+        raise ValidationError("lags must be a sequence of integers") from None
     P, S, C = solution.P, solution.Sigma, solution.observation_matrix
     gamma0 = solve_discrete_lyapunov(P, S @ S.T)
     cov = C @ gamma0 @ C.T
@@ -146,8 +151,9 @@ def simulate_linear(
     """
     from scipy.linalg import solve_discrete_lyapunov
 
-    if n_periods < 1 or n_agents < 1 or burn_in < 0:
-        raise ValidationError("need n_periods >= 1, n_agents >= 1, burn_in >= 0")
+    n_periods = check_int(n_periods, "n_periods")
+    n_agents = check_int(n_agents, "n_agents")
+    burn_in = check_int(burn_in, "burn_in", 0)
     gen = as_generator(rng)
     P, S = solution.P, solution.Sigma
     n_x = P.shape[0]

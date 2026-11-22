@@ -9,7 +9,7 @@ is absent. Re-check before quoting publicly.
 
 | Package | Latest (PyPI) | Python | Licence | Compute stack | What it is (per its README/PyPI) |
 |---|---|---|---|---|---|
-| **Dynecon** | 0.2.0 (2026-11-04) | >=3.10 (>=3.11 from 0.3.0) | BSD-3 | NumPy/SciPy, optional Numba, optional JAX | Model DSL; VFI/EGM household solvers; stationary equilibrium; Klein perturbation; simulation; SMM, MLE, Kalman, MCMC |
+| **Dynecon** | 0.3.0 (2026-11-18) | >=3.11 | BSD-3 | NumPy/SciPy, optional Numba, optional JAX | Model DSL; VFI/EGM household solvers; stationary equilibrium; Klein perturbation; simulation; SMM, MLE, Kalman, MCMC |
 | **QuantEcon.py** | 0.13.1 (2026-10-17) | >=3.12 | BSD (not in metadata) | Numba, NumPy, SciPy | Toolbox of algorithms and lecture code (DiscreteDP, Kalman, LQ, Markov tools). No household/Aiyagari class (checked in 0.13.1) |
 | **Econ-ARK / HARK** | 0.17.2 (2026-05-01) | >=3.10 | Apache-2.0 | Numba, NumPy, pandas | Toolkit for heterogeneous-agent structural models, simulation-based aggregates. README calls itself beta and "not extensively tested" |
 | **Sequence-Space Jacobian** | 1.0.0 (2022-01-10, only PyPI release) | >=3.7 | MIT | Numba, NumPy, SciPy (no JAX stated) | HetBlocks/DAG models, linearized and nonlinear IRFs, SSJ method; a Krusell-Smith notebook computes a log-likelihood |
@@ -60,17 +60,39 @@ against finite differences and against the existing SMM results. It plays to wha
 fits the macro-time-series application planned for Phase 4, and avoids competing head-on with SSJ.
 The decision is the maintainer's.
 
-## Measured results (2026-11-04, see crosscheck.md for the full tables)
+## Measured results (2026-11-04, 2026-11-10 and 2026-11-18; see crosscheck.md for the full tables)
 
 Installed and benchmarked on identical problems (one Windows machine): SSJ and QuantEcon only.
-- Household EGM + stationary distribution vs SSJ: results agree (policy ~2e-7, distribution ~3e-9) but
-  **SSJ is still faster**, by about 1.5x to 2x (Dynecon/SSJ time ratio 1.5x to 2.0x with Numba at matched
-  tolerances, interleaved runs in one process: SSJ 0.020 s vs Dynecon 0.04 s at 200 assets). The 0.2.0 solver changes
-  (Anderson-accelerated EGM) cut Dynecon's own time by about 20-35% (iterations roughly halve) but do not close the gap.
-  Likely cause (not profiled): per-iteration Python overhead in Dynecon's loop. One machine; see crosscheck.md for the table.
-- Discrete savings problem vs QuantEcon `DiscreteDP`: identical answers; Dynecon VFI is 12x to 29x
-  faster than DiscreteDP policy iteration (more against value iteration) on 180 to 450 states (0.2.0 run; 0.1.1
-  measured 2.0x to 8.7x, the difference is likely the per-solve `git` call removed in 0.2.0, not profiled separately).
+- Household EGM + stationary distribution vs SSJ (1.0.0, same grid, income chain and calibration, 200 x 7
+  states, three sequential runs after a warm-up, 2026-11-10, one Windows machine): the two agree to 8e-12
+  (policy) and 3e-11 (distribution) at tight tolerances. Median time ratio Dynecon/SSJ is 1.50 / 0.87 / 1.23 at
+  tolerance 1e-8 / 1e-10 / 1e-12, and SSJ's own repeats vary by up to 60%. At the loosest tolerance SSJ is
+  ahead by about 1.5x. The recorded table in `crosscheck.md` (Dynecon 0.3.0, Python 3.12, tolerances 1e-8 /
+  1e-10, 200 to 1000 assets) was run three times: SSJ is ahead by 1.0x to 1.8x in two runs, while the first run
+  had Dynecon ahead (0.7x to 0.9x) because SSJ's first timing was twice as slow as in the other two (44 ms
+  against 20 ms at 200 assets); the table shows the last run. At tighter tolerances the gap is within noise. The two libraries stop on
+  different criteria and reach different accuracy at the same nominal tolerance (at 1e-8, policy error 2.8e-8
+  for Dynecon and 9.3e-8 for SSJ against a 1e-14 reference), so the ratio depends on the tolerance chosen and
+  **no general speed claim in either direction is made**. Timings cover steady-state solves only, not SSJ's
+  Jacobian methods.
+- Discrete savings problem vs QuantEcon `DiscreteDP`: identical answers (value difference 0, no policy
+  mismatches). The speed comparison depends on which `DiscreteDP` input form is used, so both are reported
+  (one Windows machine, `quantecon` 0.13.1, Dynecon VFI with Numba; ratio = QuantEcon time / Dynecon time,
+  above 1 means Dynecon is faster; states = assets x 5 income states):
+
+  | states | QuantEcon dense (S x A x S) policy iteration | QuantEcon sparse policy iteration |
+  |---|---|---|
+  | 250 | 8.4x to 9.0x (3 runs) | 0.33x and 0.44x (2 runs; QuantEcon is faster) |
+  | 750 | 15.9x to 17.3x (3 runs) | 1.2x and 1.5x (2 runs) |
+  | 2000 | not run (the dense array is too large) | 3.5x and 3.8x (2 runs) |
+
+  Against QuantEcon's value iteration, which is slower still, Dynecon was 33x to 43x faster at 250 states and
+  416x to 456x at 750. Policy iteration is the like-for-like comparison, because it is the algorithm
+  `DiscreteDP` recommends. Dynecon's advantage therefore grows with problem size and is largest against the
+  dense form; against the sparse form it only appears above about 500 states. The generated table in
+  `crosscheck.md` (one run, 180 to 450 states, dense form: 7x to 40x) is the same order of magnitude; the
+  QuantEcon timings move by a factor of about two between runs, so only the order of magnitude and the trend
+  with size are claimed.
 - Not benchmarked: HARK (no identical problem set up yet), econpizza, dolo, gEconpy, Dynare.
 - Implication: speed is not a differentiator against SSJ; correctness evidence, packaging and the
   differentiable-estimation feature are.

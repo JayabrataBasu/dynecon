@@ -15,6 +15,7 @@ import numpy.typing as npt
 from dynecon.core.errors import ValidationError
 from dynecon.model.problems import SavingProblem
 from dynecon.numerics.interpolation import linear_interp_1d
+from dynecon.utils.validation import check_array, check_finite
 
 if TYPE_CHECKING:
     from dynecon.core.solution import Solution
@@ -26,16 +27,21 @@ def bellman_residual(
     value_new: npt.NDArray[np.float64], value_old: npt.NDArray[np.float64]
 ) -> float:
     """Sup-norm distance between successive value iterates (the VFI stopping diagnostic)."""
-    new = np.asarray(value_new, dtype=np.float64)
-    old = np.asarray(value_old, dtype=np.float64)
-    if new.shape != old.shape:
-        raise ValueError("value_new and value_old must have the same shape")
-    return float(np.max(np.abs(new - old)))
+    new, old = check_array(value_new, "value_new"), check_array(value_old, "value_old")
+    if new.shape != old.shape or new.size == 0:
+        raise ValidationError("value_new and value_old must be non-empty and of the same shape")
+    gap = float(np.max(np.abs(new - old)))
+    if not np.isfinite(gap):
+        raise ValidationError("the difference overflows: rescale the values")
+    return gap
 
 
 def policy_monotone_in_assets(policy: npt.NDArray[np.float64], tol: float = 1e-12) -> bool:
     """Whether a policy ``(n_assets, n_shocks)`` is non-decreasing along the asset axis."""
-    return bool(np.all(np.diff(policy, axis=0) >= -tol))
+    p = check_array(policy, "policy")
+    if p.ndim < 1:
+        raise ValidationError("policy must have an asset axis")
+    return bool(np.all(np.diff(p, axis=0) >= -check_finite(tol, "tol")))
 
 
 def euler_errors(solution: Solution) -> npt.NDArray[np.float64]:

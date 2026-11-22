@@ -6,6 +6,9 @@ from typing import Any
 
 import numpy as np
 
+from dynecon.core.errors import ValidationError
+from dynecon.utils.validation import check_int
+
 __all__ = ["as_generator", "spawn"]
 
 
@@ -18,7 +21,12 @@ def as_generator(rng: np.random.Generator | int | None = None) -> np.random.Gene
     """
     if isinstance(rng, np.random.Generator):
         return rng
-    return np.random.Generator(np.random.PCG64(rng))
+    try:
+        return np.random.Generator(np.random.PCG64(rng))
+    except (TypeError, ValueError):
+        raise ValidationError(
+            f"rng must be a Generator, a non-negative integer seed or None, got {rng!r}"
+        ) from None
 
 
 def spawn(rng: np.random.Generator | int | None, n: int) -> list[np.random.Generator]:
@@ -28,8 +36,7 @@ def spawn(rng: np.random.Generator | int | None, n: int) -> list[np.random.Gener
     Independent streams give each simulated agent (or replication) its own shock
     history while keeping the whole panel reproducible from one seed.
     """
-    if n < 0:
-        raise ValueError("n must be non-negative")
+    n = check_int(n, "n", 0, 10**6)
     gen = as_generator(rng)
     seed_seq: Any = gen.bit_generator.seed_seq
     return [np.random.Generator(np.random.PCG64(s)) for s in seed_seq.spawn(n)]

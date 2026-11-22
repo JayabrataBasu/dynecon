@@ -14,6 +14,10 @@ PARITY_CASES = {
     "bellman_saving": ("solvers/test_vfi.py", "test_numpy_numba_parity"),
     "distribution_lottery": ("simulation/test_distribution.py", "test_numba_lottery_parity"),
     "markov_paths": ("numerics/test_markov.py", "test_backend_parity_exact"),
+    "stationary_distribution": (
+        "numerics/test_markov.py",
+        "test_stationary_distribution_backend_parity",
+    ),
     "simulate_saving": (
         "simulation/test_simulate.py",
         "test_backend_parity_and_thread_independence",

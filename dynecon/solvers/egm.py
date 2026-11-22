@@ -33,6 +33,7 @@ from dynecon.numerics.interpolation import linear_interp_columns
 from dynecon.solvers.diagnostics import euler_errors, policy_monotone_in_assets
 from dynecon.solvers.registry import SOLVERS, resolve_config
 from dynecon.utils.provenance import collect_provenance
+from dynecon.utils.validation import check_finite, check_int
 
 __all__ = ["EGMConfig", "solve_egm"]
 
@@ -49,11 +50,10 @@ class EGMConfig:
     anderson: int = 5  # extrapolation memory; 0 = plain iteration (forced off when damping < 1)
 
     def __post_init__(self) -> None:
-        if not self.tol > 0.0:
-            raise ValidationError("tol must be strictly positive")
-        if self.max_iter < 1:
-            raise ValidationError("max_iter must be >= 1")
-        if not 0.0 < self.damping <= 1.0:
+        check_finite(self.tol, "tol", positive=True)
+        check_int(self.max_iter, "max_iter", 1)
+        check_int(self.anderson, "anderson", 0)
+        if not 0.0 < check_finite(self.damping, "damping") <= 1.0:
             raise ValidationError("damping must lie in (0, 1]")
 
 
@@ -127,7 +127,7 @@ def solve_egm(
         xk = np.vstack([x0[None, :], m_end])
         fk = np.vstack([f0[None, :], c_end])
         out: Array = linear_interp_columns(
-            m_grid.T, xk.T, fk.T, extrapolate="linear", backend=backend
+            m_grid.T, xk.T, fk.T, extrapolate="linear", backend=backend, check=False
         ).T
         return out
 

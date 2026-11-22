@@ -69,6 +69,8 @@ dynecon.estimation.bayes_estimate
 dynecon.estimation.hmc
 dynecon.estimation.identification_report
 dynecon.estimation.kalman_filter
+dynecon.estimation.kalman_smoother
+dynecon.estimation.kalman_stationary
 dynecon.estimation.loglik_state_space
 dynecon.estimation.loss_profile
 dynecon.estimation.make_moment_fn
@@ -90,6 +92,7 @@ dynecon.experiment.cev_from_values
 dynecon.experiment.elasticities
 dynecon.experiment.evaluate_policy_value
 dynecon.experiment.monte_carlo
+dynecon.experiment.trust_builder_module
 dynecon.data.baxter_king
 dynecon.data.fetch_fred
 dynecon.data.hamilton_filter

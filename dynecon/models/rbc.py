@@ -8,14 +8,17 @@ the workhorse of quantitative macroeconomics, solved here by perturbation or EGM
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import numpy as np
 
 from dynecon.core.errors import ValidationError
 from dynecon.model import AR1Shock, Control, Model, Param, State
+from dynecon.models._equilibrium_helpers import open_unit
 from dynecon.models.registry import register, split_overrides
 from dynecon.models.utility import crra, crra_marginal, crra_marginal_inverse, log
+from dynecon.utils.validation import check_finite
 
 __all__ = ["ANALYTIC", "CALIBRATION_SOURCE", "DEFAULTS", "PARAMS", "build", "steady_state"]
 
@@ -34,9 +37,16 @@ DEFAULTS: dict[str, Any] = {"problem": "dsge", "n_k": 200, "n_z": 7}
 
 def steady_state(alpha: float, beta: float, delta: float) -> dict[str, float]:
     """Deterministic steady state: capital, output, investment, consumption."""
-    k = (alpha * beta / (1.0 - beta * (1.0 - delta))) ** (1.0 / (1.0 - alpha))
+    alpha, beta = open_unit(alpha, "alpha"), open_unit(beta, "beta", right_closed=True)
+    delta = check_finite(delta, "delta")
+    denom = 1.0 - beta * (1.0 - delta)
+    if not 0.0 <= delta <= 1.0 or denom <= 0.0:
+        raise ValidationError(f"delta must lie in [0, 1] and beta (1 - delta) below 1, got {delta}")
+    k = (alpha * beta / denom) ** (1.0 / (1.0 - alpha))
     y = k**alpha
-    return {"k": k, "y": y, "i": delta * k, "c": y - delta * k, "k_over_y": k / y}
+    if not (math.isfinite(k) and math.isfinite(y) and k > 0.0 and y > 0.0):
+        raise ValidationError("parameters give a steady state that is not representable")
+    return {"k": k, "y": y, "i": delta * k, "c": y - delta * k, "k_over_y": k ** (1.0 - alpha)}
 
 
 ANALYTIC = {"steady_state": steady_state}

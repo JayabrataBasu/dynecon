@@ -16,6 +16,7 @@ from dynecon.core.solution import Solution
 from dynecon.numerics.markov import markov_paths
 from dynecon.simulation.simulate import _saving_parts, simulate
 from dynecon.utils.rng import as_generator
+from dynecon.utils.validation import check_int
 
 __all__ = ["simulate_irf"]
 
@@ -41,8 +42,10 @@ def simulate_irf(
     model, prob = _saving_parts(solution)
     if prob.shock is None:
         raise ValidationError("the model has no shock to perturb")
-    if horizon < 1 or n_paths < 1:
-        raise ValidationError("need horizon >= 1 and n_paths >= 1")
+    horizon = check_int(horizon, "horizon")
+    n_paths = check_int(n_paths, "n_paths")
+    burn_in = check_int(burn_in, "burn_in", 0)
+    shock_steps = check_int(shock_steps, "shock_steps", -(10**6), 10**6)
     gen = as_generator(rng)
     P = model.shock_process(prob.shock).P
     n_z = P.shape[0]
@@ -75,6 +78,10 @@ def simulate_irf(
     for name in (prob.asset, prob.control, prob.shock):
         xb = base.paths[name].astype(np.float64)
         xs = shocked.paths[name].astype(np.float64)
+        if log and (np.min(xs) <= 0.0 or np.min(xb) <= 0.0):
+            raise ValidationError(
+                f"log=True needs strictly positive paths; {name!r} reaches zero or below"
+            )
         diff = np.log(xs) - np.log(xb) if log else xs - xb
         out[name] = diff.mean(axis=1)
     return out

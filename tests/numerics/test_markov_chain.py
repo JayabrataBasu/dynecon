@@ -55,3 +55,18 @@ def test_irreducible_chain_matches_stationary_distribution_and_simulates() -> No
 def test_state_values_may_be_a_list() -> None:
     mc = MarkovChain([[0.5, 0.5], [0.5, 0.5]], state_values=[1.0, 2.0])  # type: ignore[arg-type]
     assert set(mc.simulate(50, rng=0)) <= {1.0, 2.0}
+
+
+def test_cyclic_classes_cdfs_and_get_index() -> None:
+    ring = np.array([[0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1], [1, 0, 0, 0.0]])  # period 4
+    mc = MarkovChain(ring, state_values=np.array([10.0, 20.0, 30.0, 40.0]))
+    assert [c.tolist() for c in mc.cyclic_classes] == [[0], [1], [2], [3]]
+    two = MarkovChain(np.array([[0, 0.5, 0.5], [1, 0, 0], [1, 0, 0.0]]))  # 0 -> {1, 2} -> 0
+    assert [c.tolist() for c in two.cyclic_classes] == [[0], [1, 2]]
+    np.testing.assert_array_equal(mc.cdfs[0], [0, 1, 1, 1])
+    assert mc.get_index(30.0) == 2
+    np.testing.assert_array_equal(mc.get_index(np.array([40.0, 10.0])), [3, 0])
+    with pytest.raises(ValidationError):
+        mc.get_index(25.0)
+    with pytest.raises(ValidationError):
+        MarkovChain(np.eye(2)).cyclic_classes

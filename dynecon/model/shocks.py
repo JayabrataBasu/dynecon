@@ -36,7 +36,7 @@ def _discretize_ar1(shock: AR1Shock, params: Mapping[str, float]) -> ShockProces
     if shock.method == "rouwenhorst":
         grid, P = rouwenhorst(rho, sig, shock.n_states)
     elif shock.method == "tauchen":
-        grid, P = tauchen(rho, sig, shock.n_states)
+        grid, P = tauchen(rho, sig, shock.n_states, shock.width)
     else:
         raise ValidationError(f"unknown AR1 method {shock.method!r}")
     values = grid + shock.mean

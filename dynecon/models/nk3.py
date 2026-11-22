@@ -8,12 +8,15 @@ equilibrium; otherwise sunspot fluctuations are possible.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import numpy as np
 
+from dynecon.core.errors import ValidationError
 from dynecon.model import Model, Param
 from dynecon.models.registry import register, split_overrides
+from dynecon.utils.validation import check_finite
 
 __all__ = ["ANALYTIC", "CALIBRATION_SOURCE", "PARAMS", "build", "closed_form_coefficients"]
 
@@ -33,8 +36,25 @@ def closed_form_coefficients(
     beta: float, kappa: float, sigma: float, phi_pi: float, rho_v: float
 ) -> tuple[float, float]:
     """``(a, b)`` with ``pi = a v`` and ``x = b v`` when ``phi_x = 0``."""
-    b = -1.0 / (sigma * (1.0 - rho_v) + kappa * (phi_pi - rho_v) / (1.0 - beta * rho_v))
-    return kappa * b / (1.0 - beta * rho_v), b
+    beta, kappa, sigma, phi_pi, rho_v = (
+        check_finite(v, n)
+        for v, n in zip(
+            (beta, kappa, sigma, phi_pi, rho_v),
+            ("beta", "kappa", "sigma", "phi_pi", "rho_v"),
+            strict=True,
+        )
+    )
+    slope = 1.0 - beta * rho_v
+    denom = sigma * (1.0 - rho_v) + kappa * (phi_pi - rho_v) / slope if slope != 0.0 else 0.0
+    if denom == 0.0 or not math.isfinite(denom):
+        raise ValidationError(
+            "the closed form is undefined for these parameters (zero denominator)"
+        )
+    b = -1.0 / denom
+    a = kappa * b / slope
+    if not (math.isfinite(a) and math.isfinite(b)):
+        raise ValidationError("the closed-form coefficients overflow for these parameters")
+    return a, b
 
 
 ANALYTIC = {"closed_form_coefficients": closed_form_coefficients}

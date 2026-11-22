@@ -28,10 +28,18 @@ def parse_fred_csv(text: str) -> Any:
     """Parse FRED CSV text (``DATE,SERIES`` header, ``.`` for missing) into a pandas Series."""
     import pandas as pd
 
-    df = pd.read_csv(io.StringIO(text), na_values=["."], parse_dates=[0])
+    if not isinstance(text, str):
+        raise ValidationError(f"text must be a string, got {type(text).__name__}")
+    try:
+        df = pd.read_csv(io.StringIO(text), na_values=["."], parse_dates=[0])
+    except (ValueError, pd.errors.ParserError) as err:  # EmptyDataError is a ValueError
+        raise ValidationError(f"not FRED CSV text: {err}") from err
     if df.shape[1] != 2:
         raise ValidationError(f"expected two columns (date, value), got {list(df.columns)}")
-    series = df.set_index(df.columns[0])[df.columns[1]].astype("float64")
+    try:
+        series = df.set_index(df.columns[0])[df.columns[1]].astype("float64")
+    except (ValueError, TypeError) as err:
+        raise ValidationError(f"the value column is not numeric: {err}") from err
     series.index.name = "date"
     series.name = str(df.columns[1])
     return series.sort_index()

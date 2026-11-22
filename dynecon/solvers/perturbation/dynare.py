@@ -102,9 +102,20 @@ def evaluate_assignments(text: str, namespace: dict[str, float]) -> dict[str, fl
         name, expr = (s.strip() for s in stmt.split("=", 1))
         if not re.fullmatch(r"[A-Za-z_]\w*", name):
             raise ValidationError(f"not an assignment: {stmt.strip()!r}")
+        text = " ".join(expr.split()).replace("^", "**")
+        text = re.sub(
+            r"(?<![\w.])(\d+)(?![\w.(])", r"\1.0", text
+        )  # floats only: 9**9**9 must not hang
         try:
-            value = float(eval(" ".join(expr.split()).replace("^", "**"), _SAFE, {**_FUNCS, **ns}))  # noqa: S307
-        except (NameError, SyntaxError, ZeroDivisionError, TypeError, ValueError) as err:
+            value = float(eval(text, _SAFE, {**_FUNCS, **ns}))  # noqa: S307
+        except (
+            NameError,
+            SyntaxError,
+            ZeroDivisionError,
+            TypeError,
+            ValueError,
+            OverflowError,
+        ) as err:
             raise ValidationError(f"cannot evaluate {name} = {expr.strip()!r}: {err}") from err
         ns[name] = new[name] = value
     return new

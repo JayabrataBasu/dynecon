@@ -13,9 +13,19 @@ def test_two_state_closed_form() -> None:
     np.testing.assert_allclose(stationary_distribution(P), [q / (p + q), p / (p + q)], atol=1e-14)
 
 
-def test_reducible_chain_rejected() -> None:
+@pytest.mark.parametrize("backend", ["numpy", "auto"])
+def test_reducible_chain_rejected(backend: str) -> None:
     with pytest.raises(ValidationError):
-        stationary_distribution(np.eye(3))
+        stationary_distribution(np.eye(3), backend=backend)
+
+
+def test_backends_agree_on_a_hard_chain() -> None:
+    from dynecon.numerics import tauchen
+
+    _, P = tauchen(0.99, 0.05, 25)  # nearly decomposable: GTH keeps full relative accuracy
+    ref = stationary_distribution(P, backend="numpy")
+    np.testing.assert_allclose(stationary_distribution(P), ref, rtol=1e-12, atol=0)
+    assert abs(ref.sum() - 1.0) < 1e-14 and np.all(ref >= 0)
 
 
 @settings(deadline=None, max_examples=60, derandomize=True)
@@ -62,3 +72,17 @@ def test_input_validation() -> None:
         markov_paths(P, 5, np.array([2]), np.zeros((4, 1)))
     with pytest.raises(ValidationError):
         simulate_markov(P, 0)
+
+
+@pytest.mark.numba
+def test_stationary_distribution_backend_parity() -> None:
+    rng = np.random.default_rng(5)
+    for n in (2, 3, 7, 40):
+        P = rng.random((n, n)) + 0.01
+        P /= P.sum(axis=1, keepdims=True)
+        np.testing.assert_allclose(
+            stationary_distribution(P, backend="numba"),
+            stationary_distribution(P, backend="numpy"),
+            rtol=1e-12,
+            atol=0,
+        )

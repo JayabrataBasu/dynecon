@@ -13,6 +13,8 @@ FixedPointResult  # user-facing entry point or result type; exercised by tests/t
 Gamma  # user-facing entry point or result type; exercised by tests/tutorials, not by other library modules
 IdentificationReport  # user-facing entry point or result type; exercised by tests/tutorials, not by other library modules; covered indirectly through the public function that produces/consumes it
 InverseGamma  # user-facing entry point or result type; exercised by tests/tutorials, not by other library modules
+kalman_smoother  # user-facing entry point or result type; exercised by tests/estimation/test_kalman_smoother.py, not by other library modules
+kalman_stationary  # user-facing entry point or result type; exercised by tests/estimation/test_kalman_smoother.py, not by other library modules
 KNOWN_BACKENDS  # covered indirectly through the public function that produces/consumes it
 KalmanResult  # user-facing entry point or result type; exercised by tests/tutorials, not by other library modules
 MCMCResult  # covered indirectly through the public function that produces/consumes it
@@ -29,6 +31,7 @@ Prior  # user-facing entry point or result type; exercised by tests/tutorials, n
 ReproductionReport  # user-facing entry point or result type; exercised by tests/tutorials, not by other library modules; covered indirectly through the public function that produces/consumes it
 SMMConfig  # user-facing entry point or result type; exercised by tests/tutorials, not by other library modules; covered indirectly through the public function that produces/consumes it
 SMMResult  # covered indirectly through the public function that produces/consumes it
+SmootherResult  # user-facing entry point or result type; exercised by tests/estimation/test_kalman_smoother.py, not by other library modules
 SOLVERS  # covered indirectly through the public function that produces/consumes it
 SavingProblem  # covered indirectly through the public function that produces/consumes it
 Solver  # covered indirectly through the public function that produces/consumes it

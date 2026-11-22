@@ -21,7 +21,11 @@ assert report.passed
 A run folder `runs/<name>/<timestamp>-<fingerprint8>/` holds `config.json`, `provenance.json`
 (package versions, git commit, platform, model fingerprint), `solution.npz` + `solution.json`,
 `result.json` and `log.txt`. Models are never serialised as code: `build` names how to rebuild
-them (a built-in model plus overrides, or an importable `"module:function"`).
+them (a built-in model plus overrides, or an importable `"module:function"`). Reloading a run
+imports the builder named in `config.json`, so a `"module:function"` is only imported from `dynecon.*`
+or from a module you have trusted with `dynecon.experiment.trust_builder_module("mypkg.models")` (also
+settable through the `DYNECON_TRUSTED_BUILDERS` environment variable, which worker processes inherit).
+Anything else is refused before it is imported.
 
 **The contract.** Reproduction is guaranteed on the same machine, library versions, backend and
 thread count, with relative tolerance 1e-10. Across machines or versions results should agree

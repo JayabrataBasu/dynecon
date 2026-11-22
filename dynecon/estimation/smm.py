@@ -8,6 +8,7 @@ hits the targets exactly (calibration); with more moments the J-test checks over
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any
@@ -26,6 +27,7 @@ from dynecon.model.compiled import CompiledModel
 from dynecon.simulation.simulate import simulate
 from dynecon.solvers.api import solve
 from dynecon.utils.rng import as_generator
+from dynecon.utils.validation import check_finite, check_int
 
 __all__ = ["SMMConfig", "make_moment_fn", "smm"]
 
@@ -55,6 +57,11 @@ def make_moment_fn(
 ) -> MomentFn:
     """Default pipeline ``solve -> simulate -> moments`` for use as an SMM ``moment_fn``."""
     sopts, mopts = dict(solve_options or {}), dict(sim_options or {})
+    if "n_periods" not in mopts:
+        raise ValidationError("sim_options must include n_periods")
+    unknown = set(mopts) - set(inspect.signature(simulate).parameters)
+    if unknown:
+        raise ValidationError(f"unknown sim_options {sorted(unknown)}")
 
     def fn(model: CompiledModel, seed: int) -> Array:
         sim = simulate(solve(model, **sopts), rng=seed, **mopts)
@@ -103,6 +110,10 @@ def smm(  # noqa: C901 - sequential two-step estimation with inference; steps ar
     ``"optimal"`` (two-step with ``Omega`` from ``omega`` or simulation at the first-step
     estimate). Standard errors follow ``(1 + 1/S)(G'WG)^-1 G'W Omega W G (G'WG)^-1 / N``.
     """
+    n_obs = check_int(n_obs, "n_obs")
+    n_sim = check_finite(n_sim, "n_sim", positive=True)
+    if n_sim < 1e-6:
+        raise ValidationError("n_sim (simulated / data sample size) must be at least 1e-6")
     names = list(free_params)
     if not names:
         raise ValidationError("free_params must name at least one parameter")
@@ -194,6 +205,10 @@ def smm(  # noqa: C901 - sequential two-step estimation with inference; steps ar
     G = jacobian(fd_step)
     G2 = jacobian(2 * fd_step)
     step_gap = float(np.max(np.abs(G - G2) / (np.abs(G) + 1e-8)))
+    if not (np.isfinite(G).all() and np.isfinite(om).all()):
+        raise ConvergenceError(
+            "the moment Jacobian or covariance is not finite; cannot compute standard errors"
+        )
     bread = np.linalg.pinv(G.T @ W_final @ G)
     cov = (1 + 1 / n_sim) * bread @ G.T @ W_final @ om @ W_final @ G @ bread / n_obs
     se = np.sqrt(np.clip(np.diag(cov), 0.0, None))

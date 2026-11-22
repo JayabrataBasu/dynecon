@@ -27,6 +27,7 @@ from dynecon.solvers.dp.kernels import bellman_saving_numba, bellman_saving_nump
 from dynecon.solvers.registry import SOLVERS, resolve_config
 from dynecon.utils.jit import NUMBA_AVAILABLE
 from dynecon.utils.provenance import collect_provenance
+from dynecon.utils.validation import check_finite, check_int
 
 __all__ = ["VFIConfig", "build_payoff_tensor", "solve_vfi"]
 
@@ -50,14 +51,12 @@ class VFIConfig:
     verbose: bool = False
 
     def __post_init__(self) -> None:
-        if not self.tol > 0.0:
-            raise ValidationError("tol must be strictly positive")
-        if self.max_iter < 1:
-            raise ValidationError("max_iter must be >= 1")
-        if not 0.0 < self.damping <= 1.0:
+        check_finite(self.tol, "tol", positive=True)
+        check_int(self.max_iter, "max_iter", 1)
+        check_int(self.howard_steps, "howard_steps", 0)
+        check_finite(self.max_memory_gb, "max_memory_gb", positive=True)
+        if not 0.0 < check_finite(self.damping, "damping") <= 1.0:
             raise ValidationError("damping must lie in (0, 1]")
-        if self.howard_steps < 0:
-            raise ValidationError("howard_steps must be >= 0")
 
 
 def build_payoff_tensor(model: CompiledModel, max_memory_gb: float = 2.0) -> Array:

@@ -142,7 +142,11 @@ class Experiment:
 
     @staticmethod
     def reproduce(path: str | Path, rtol: float = 1e-10) -> ReproductionReport:
-        """Re-run the experiment stored in ``path`` and compare with its saved result."""
+        """Re-run the experiment stored in ``path`` and compare with its saved result.
+
+        A ``"module:function"`` build outside ``dynecon.*`` is refused unless the module was
+        trusted first with :func:`dynecon.experiment.trust_builder_module`.
+        """
         run_dir = Path(path)
         config = decode(json.loads((run_dir / "config.json").read_text(encoding="utf-8")))
         saved = decode(json.loads((run_dir / "result.json").read_text(encoding="utf-8")))

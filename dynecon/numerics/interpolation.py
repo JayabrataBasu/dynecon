@@ -55,7 +55,7 @@ def linear_interp_1d(
     if xp_a.shape != fp_a.shape or xp_a.shape[0] < 2:
         raise ValidationError("xp and fp must be 1-D arrays of equal length >= 2")
     check_increasing(xp_a, "xp", strict=True)
-    x_a = np.asarray(x, dtype=np.float64)
+    x_a = check_array(x, "x")
     _, impl = resolve_backend("linear_interp_1d", backend=backend)
     out = impl(np.ascontiguousarray(x_a.ravel()), xp_a, fp_a, _MODES[extrapolate])
     result: npt.NDArray[np.float64] = np.asarray(out, dtype=np.float64).reshape(x_a.shape)
@@ -63,12 +63,19 @@ def linear_interp_1d(
 
 
 def linear_interp_columns(
-    xq: Any, xk: Any, fk: Any, *, extrapolate: str = "clamp", backend: str | None = None
+    xq: Any,
+    xk: Any,
+    fk: Any,
+    *,
+    extrapolate: str = "clamp",
+    backend: str | None = None,
+    check: bool = True,
 ) -> npt.NDArray[np.float64]:
     """Row-wise interpolation: row ``c`` of ``xq`` on the knots ``(xk[c], fk[c])``.
 
-    Knots must be strictly increasing within each row (checked by the caller, as in EGM where
-    monotonicity is validated separately); this skips per-call validation for speed.
+    Inputs must be finite and the knots strictly increasing within each row. ``check=False``
+    skips that validation for solvers that validate once outside their inner loop (EGM); the
+    result is then undefined for invalid input.
     """
     if extrapolate not in _MODES:
         raise ValidationError(f"extrapolate must be one of {sorted(_MODES)}, got {extrapolate!r}")
@@ -77,5 +84,12 @@ def linear_interp_columns(
     f = np.ascontiguousarray(fk, dtype=np.float64)
     if q.ndim != 2 or k.shape != f.shape or k.ndim != 2 or k.shape[0] != q.shape[0]:
         raise ValidationError("xq, xk, fk must be 2-D with one row of knots per query row")
+    if check:
+        if k.shape[1] < 2 or not (
+            np.isfinite(q).all() and np.isfinite(k).all() and np.isfinite(f).all()
+        ):
+            raise ValidationError("xq, xk and fk must be finite, with at least two knots per row")
+        if np.any(np.diff(k, axis=1) <= 0.0):
+            raise ValidationError("knots must be strictly increasing within each row")
     _, impl = resolve_backend("linear_interp_columns", backend=backend)
     return np.asarray(impl(q, k, f, _MODES[extrapolate]), dtype=np.float64)

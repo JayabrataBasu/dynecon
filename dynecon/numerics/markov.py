@@ -18,10 +18,15 @@ from scipy.sparse.csgraph import connected_components
 from dynecon.core.errors import ValidationError
 from dynecon.numerics._dispatch import resolve_backend
 from dynecon.numerics._registry import register
-from dynecon.numerics.backends.markov_kernels import markov_paths_numba, markov_paths_numpy
+from dynecon.numerics.backends.markov_kernels import (
+    gth_numba,
+    gth_numpy,
+    markov_paths_numba,
+    markov_paths_numpy,
+)
 from dynecon.utils.jit import NUMBA_AVAILABLE
 from dynecon.utils.rng import as_generator
-from dynecon.utils.validation import check_int, check_stochastic_matrix
+from dynecon.utils.validation import check_array, check_int, check_stochastic_matrix
 
 __all__ = ["MarkovChain", "markov_paths", "simulate_markov", "stationary_distribution"]
 
@@ -29,29 +34,25 @@ Array = npt.NDArray[np.float64]
 IntArray = npt.NDArray[np.int64]
 
 register("markov_paths", "numpy", markov_paths_numpy)
+register("stationary_distribution", "numpy", gth_numpy)
 if NUMBA_AVAILABLE:
     register("markov_paths", "numba", markov_paths_numba)
+    register("stationary_distribution", "numba", gth_numba)
 
 
-def stationary_distribution(P: Array) -> Array:
+def stationary_distribution(P: Array, backend: str | None = None) -> Array:
     """Stationary distribution by the Grassmann-Taksar-Heyman algorithm (no eigensolver).
 
     GTH eliminates states using only additions of non-negative numbers, so it is
-    accurate to machine precision even for nearly-decomposable chains.
+    accurate to machine precision even for nearly-decomposable chains. Compiled with Numba
+    when available (``backend="numpy"`` forces the reference loop).
     """
-    A = check_stochastic_matrix(P, "P").copy()
-    n = A.shape[0]
-    for k in range(n - 1, 0, -1):
-        s = A[k, :k].sum()
-        if s <= 0.0:
-            raise ValidationError("P has a reducible structure; stationary distribution not unique")
-        A[:k, k] /= s
-        A[:k, :k] += np.outer(A[:k, k], A[k, :k])
-    pi = np.zeros(n, dtype=np.float64)
-    pi[0] = 1.0
-    for j in range(1, n):
-        pi[j] = pi[:j] @ A[:j, j]
-    return np.asarray(pi / pi.sum(), dtype=np.float64)
+    A = np.ascontiguousarray(check_stochastic_matrix(P, "P"), dtype=np.float64)
+    _, impl = resolve_backend("stationary_distribution", backend=backend)
+    pi, ok = impl(A)
+    if not ok:
+        raise ValidationError("P has a reducible structure; stationary distribution not unique")
+    return np.asarray(pi, dtype=np.float64)
 
 
 def markov_paths(
@@ -63,8 +64,14 @@ def markov_paths(
 ) -> IntArray:
     """Simulate ``len(init)`` chains for ``n_periods`` using pre-drawn uniforms ``u`` (T-1, N)."""
     Pm = check_stochastic_matrix(P, "P")
-    init = np.asarray(init, dtype=np.int64)
-    u = np.ascontiguousarray(u, dtype=np.float64)
+    n_periods = check_int(n_periods, "n_periods", 1, 10**8)
+    start = check_array(init, "init", ndim=1)
+    if not np.array_equal(start, np.floor(start)):
+        raise ValidationError("init must hold whole state indices")
+    init = start.astype(np.int64)
+    u = np.ascontiguousarray(check_array(u, "u", ndim=2))
+    if np.any(u < 0.0) or np.any(u > 1.0):
+        raise ValidationError("u must hold uniform draws in [0, 1]")
     if u.shape != (n_periods - 1, init.shape[0]):
         raise ValidationError(f"u must have shape {(n_periods - 1, init.shape[0])}, got {u.shape}")
     if np.any(init < 0) or np.any(init >= Pm.shape[0]):
@@ -106,8 +113,9 @@ def _classes(P: Array) -> tuple[list[IntArray], list[bool]]:
     return classes, closed
 
 
-def _period(P: Array, cls: IntArray) -> int:
-    """Period of one communication class: gcd of ``d[u] + 1 - d[v]`` over its edges (BFS levels)."""
+def _period_and_levels(P: Array, cls: IntArray) -> tuple[int, IntArray]:
+    """Period of one communication class (gcd of ``d[u] + 1 - d[v]`` over its edges) and the BFS
+    levels ``d`` from its first state."""
     sub = P[np.ix_(cls, cls)] > 0
     dist = np.full(len(cls), -1)
     dist[0] = 0
@@ -122,7 +130,11 @@ def _period(P: Array, cls: IntArray) -> int:
     g = 0
     for u, v in zip(*np.nonzero(sub), strict=True):
         g = math.gcd(g, int(dist[u] + 1 - dist[v]))
-    return g
+    return g, dist
+
+
+def _period(P: Array, cls: IntArray) -> int:
+    return _period_and_levels(P, cls)[0]
 
 
 @dataclass(frozen=True)
@@ -173,6 +185,35 @@ class MarkovChain:
     def is_aperiodic(self) -> bool:
         """Whether every recurrent class has period one."""
         return all(_period(self.P, c) == 1 for c in self.recurrent_classes)
+
+    @property
+    def cyclic_classes(self) -> list[IntArray]:
+        """State indices of the ``period`` cyclic classes of an irreducible chain.
+
+        Class ``k`` holds the states reachable from state 0 in a number of steps that is ``k``
+        modulo the period; a step always moves from class ``k`` to class ``k + 1`` (mod period).
+        """
+        if not self.is_irreducible:
+            raise ValidationError("cyclic classes are defined for irreducible chains")
+        d, dist = _period_and_levels(self.P, np.arange(len(self.P)))
+        return [np.flatnonzero(dist % d == k).astype(np.int64) for k in range(d)]
+
+    @property
+    def cdfs(self) -> Array:
+        """Row-wise cumulative transition probabilities (last column exactly one)."""
+        out = np.cumsum(self.P, axis=1)
+        out[:, -1] = 1.0
+        return out
+
+    def get_index(self, value: npt.ArrayLike) -> IntArray | int:
+        """Index (or indices) of the state(s) whose ``state_values`` entry equals ``value``."""
+        sv = np.asarray(self.state_values)
+        v = np.asarray(value)
+        idx = np.array([np.flatnonzero(sv == x) for x in np.ravel(v)], dtype=object)
+        if any(len(i) != 1 for i in idx):
+            raise ValidationError(f"{value!r} is not (uniquely) one of the state values")
+        out = np.array([int(i[0]) for i in idx], dtype=np.int64).reshape(v.shape)
+        return int(out) if v.ndim == 0 else out
 
     @property
     def stationary_distributions(self) -> Array:

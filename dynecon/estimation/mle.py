@@ -15,17 +15,32 @@ import numpy.typing as npt
 
 from dynecon.core.errors import ValidationError
 from dynecon.estimation.results import MLEResult
+from dynecon.utils.validation import check_array, check_finite
 
 __all__ = ["mle", "numerical_hessian"]
 
 Array = npt.NDArray[np.float64]
+_METHODS = ("Nelder-Mead", "Powell", "CG", "BFGS", "L-BFGS-B", "TNC", "COBYLA", "SLSQP")
+
+
+def _check_bounds(bounds: list[tuple[float | None, float | None]] | None, n: int) -> None:
+    if bounds is None:
+        return
+    if len(bounds) != n:
+        raise ValidationError(f"bounds needs one (lower, upper) pair per parameter ({n})")
+    for pair in bounds:
+        lo, hi = pair
+        if (lo is not None and np.isnan(lo)) or (hi is not None and np.isnan(hi)):
+            raise ValidationError("bounds must not be NaN")
+        if lo is not None and hi is not None and lo > hi:
+            raise ValidationError(f"a lower bound exceeds its upper bound: {pair}")
 
 
 def numerical_hessian(f: Callable[[Array], float], x: Array, eps: float = 1e-4) -> Array:
     """Central-difference Hessian of a scalar function (step ``eps * max(1, |x_i|)``)."""
-    x = np.asarray(x, dtype=np.float64)
+    x = check_array(x, "x", ndim=1)
     n = x.size
-    h = eps * np.maximum(1.0, np.abs(x))
+    h = check_finite(eps, "eps", positive=True) * np.maximum(1.0, np.abs(x))
     H = np.empty((n, n))
     f0 = f(x)
     for i in range(n):
@@ -38,6 +53,8 @@ def numerical_hessian(f: Callable[[Array], float], x: Array, eps: float = 1e-4) 
             H[i, j] = H[j, i] = (
                 f(x + ei + ej) - f(x + ei - ej) - f(x - ei + ej) + f(x - ei - ej)
             ) / (4.0 * h[i] * h[j])
+    if not np.all(np.isfinite(H)):
+        raise ValidationError("f returned non-finite values near x")
     return H
 
 
@@ -55,9 +72,12 @@ def mle(
     """
     from scipy.optimize import minimize
 
-    x0 = np.asarray(theta0, dtype=np.float64)
-    if x0.ndim != 1:
-        raise ValidationError("theta0 must be a vector")
+    x0 = check_array(theta0, "theta0", ndim=1)
+    if x0.size == 0:
+        raise ValidationError("theta0 must not be empty")
+    if method not in _METHODS:
+        raise ValidationError(f"method must be one of {_METHODS}, got {method!r}")
+    _check_bounds(bounds, x0.size)
 
     def neg(x: Array) -> float:
         v = float(loglik(x))
@@ -91,6 +111,8 @@ def mle(
     # Hessian of the log-likelihood
     H = -hess_fn(theta) if hess_fn is not None else -numerical_hessian(neg, theta)
     cov = np.asarray(np.linalg.pinv(-H), dtype=np.float64)
+    if not (np.all(np.isfinite(theta)) and np.all(np.isfinite(cov))):
+        raise ValidationError("the optimiser returned non-finite estimates: check the likelihood")
     return MLEResult(
         estimates=theta,
         std_errors=np.sqrt(np.clip(np.diag(cov), 0.0, None)),

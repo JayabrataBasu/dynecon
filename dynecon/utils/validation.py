@@ -32,6 +32,8 @@ def check_array(
     finite: bool = True,
 ) -> npt.NDArray[np.float64]:
     """Convert to a float64 array and validate dimension, shape and finiteness."""
+    if x is None:
+        raise ValidationError(f"{name} is required, got None")
     try:
         arr = np.asarray(x, dtype=np.float64)
     except (TypeError, ValueError) as exc:
@@ -76,8 +78,8 @@ def check_finite(value: Any, name: str, *, positive: bool = False) -> float:
 
 
 def check_increasing(x: npt.NDArray[np.float64], name: str, strict: bool = True) -> None:
-    """Require a 1-D array to be (strictly) increasing."""
-    d = np.diff(x)
+    """Require a finite 1-D array to be (strictly) increasing."""
+    d = np.diff(check_array(x, name, ndim=1))
     viol = d <= 0.0 if strict else d < 0.0
     if np.any(viol):
         kind = "strictly increasing" if strict else "non-decreasing"

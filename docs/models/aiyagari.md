@@ -6,11 +6,20 @@ Aiyagari (1994) economy: incomplete markets, idiosyncratic income risk, capital 
 saving pushes the equilibrium interest rate below the complete-markets rate ``1/beta - 1``,
 and more income risk lowers it further.
 
+Reproducing the paper's Table II: the paper writes
+``log l' = rho log l + sigma sqrt(1 - rho^2) eps``, so its ``sigma`` is the *unconditional*
+sd while this model's ``sigma_e`` is the *innovation* sd:
+pass ``sigma_e = sigma * sqrt(1 - rho**2)``. The paper's chain is a 7-state Tauchen chain
+(``income_method="tauchen"``, outermost points 3 unconditional sd, ``income_width=3``); the
+default is Rouwenhorst,
+which differs from the paper by up to 1.1 percentage points in the net return at high persistence
+and risk, against 0.27 for Tauchen (``tests/models/test_aiyagari_table2.py``).
+
 **Equations.** Household as consumption-savings with wage $w(r)$; firm $r=\alpha(K/L)^{\alpha-1}-\delta$.
 
 ## Calibration
 
-Source: Aiyagari (1994) Table II style (sigma=3, rho=0.6, sigma_e=0.2); textbook.
+Source: Textbook calibration in the spirit of Aiyagari (1994): beta 0.96, alpha 0.36, delta 0.08, CRRA 3, rho 0.6, innovation sd 0.2 (unconditional sd 0.25, so not a cell of the paper's Table II; see the note on sigma_e in the module docstring).
 
 | parameter | default | bounds | description |
 |---|---:|---|---|
@@ -21,7 +30,7 @@ Source: Aiyagari (1994) Table II style (sigma=3, rho=0.6, sigma_e=0.2); textbook
 | `rho` | 0.6 | (0.0, 0.99) | Income persistence |
 | `sigma_e` | 0.2 | (0.01, 1.0) | Income innovation sd |
 
-Structural options (not parameters): `r=0.03`, `n_a=200`, `n_z=7`, `a_max=None`.
+Structural options (not parameters): `r=0.03`, `n_a=200`, `n_z=7`, `a_max=None`, `income_method='rouwenhorst'`, `income_width=3.0`.
 
 ## Solution method
 

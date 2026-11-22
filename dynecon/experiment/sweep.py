@@ -22,6 +22,7 @@ from dynecon.core.solution import Solution
 from dynecon.experiment._build import build_model
 from dynecon.model.compiled import CompiledModel
 from dynecon.solvers.api import solve
+from dynecon.utils.validation import check_finite
 
 __all__ = ["ParameterSweep", "SweepResult", "elasticities"]
 
@@ -171,6 +172,9 @@ def elasticities(
     method: str = "auto",
 ) -> dict[str, float]:
     """Central-difference elasticities ``d ln metric / d ln param`` (needs positive values)."""
+    rel_change = check_finite(rel_change, "rel_change")
+    if not 0.0 < rel_change < 1.0:
+        raise ValidationError(f"rel_change must lie in (0, 1), got {rel_change}")
     compiled = model if isinstance(model, CompiledModel) else build_model(model).compile()
     base = compiled.parameters.values
     pts: list[dict[str, float]] = []
@@ -191,7 +195,8 @@ def elasticities(
     for i, name in enumerate(params):
         lo, hi = res.metrics[2 * i], res.metrics[2 * i + 1]
         assert lo is not None and hi is not None
+        m_lo, m_hi = (check_finite(x["m"], f"metric at {name!r}", positive=True) for x in (lo, hi))
         out[name] = float(
-            (np.log(hi["m"]) - np.log(lo["m"])) / (np.log(1 + rel_change) - np.log(1 - rel_change))
+            (np.log(m_hi) - np.log(m_lo)) / (np.log(1 + rel_change) - np.log(1 - rel_change))
         )
     return out

@@ -58,8 +58,11 @@ def _logpost(f: Callable[[Array], float], x: Array) -> float:
 
 
 def _unit_scale(chains: Array) -> Array:
-    """Chains divided by their largest magnitude: R-hat and ESS ignore the scale, and the
-    variances no longer overflow for draws near 1e154."""
+    """Validated ``(n_chains, n_draws)`` draws divided by their largest magnitude: R-hat and ESS
+    ignore the scale, and the variances no longer overflow for draws near 1e154."""
+    chains = check_array(chains, "chains", ndim=2)
+    if chains.shape[0] < 1 or chains.shape[1] < 4:
+        raise ValidationError("need at least one chain with four draws")
     top = float(np.max(np.abs(chains)))
     return chains / top if top > 0.0 else chains
 

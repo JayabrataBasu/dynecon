@@ -18,6 +18,7 @@ from dynecon.core.errors import ValidationError
 from dynecon.simulation import moments as mom
 from dynecon.simulation.distribution import gini
 from dynecon.simulation.result import SimulationResult
+from dynecon.utils.validation import check_finite
 
 __all__ = ["MomentSet", "MomentTarget", "model_moments", "quadratic_moment_loss"]
 
@@ -43,8 +44,11 @@ def quadratic_moment_loss(simulated: dict[str, float], targets: Sequence[MomentT
     for t in targets:
         if t.name not in simulated:
             raise ValidationError(f"simulated moments missing target: {t.name}")
-        loss += t.weight * (simulated[t.name] - t.value) ** 2
-    return float(loss)
+        gap = check_finite(simulated[t.name], f"simulated moment {t.name!r}") - check_finite(
+            t.value, f"target {t.name!r}"
+        )
+        loss += check_finite(t.weight, f"weight of {t.name!r}") * (gap * gap)
+    return check_finite(loss, "the loss")
 
 
 def model_moments(sim: SimulationResult, names: Sequence[str]) -> Array:
@@ -56,7 +60,13 @@ def model_moments(sim: SimulationResult, names: Sequence[str]) -> Array:
     out = np.empty(len(names))
     for i, name in enumerate(names):
         if name.startswith("corr:") or name.startswith("slope:"):
-            kind, a, b = name.split(":")
+            parts = name.split(":")
+            if len(parts) != 3 or not all(parts):
+                raise ValidationError(f"pair moment {name!r} must look like 'corr:x:y'")
+            kind, a, b = parts
+            for v in (a, b):
+                if v not in sim.paths:
+                    raise ValidationError(f"moment {name!r}: unknown variable {v!r}")
             x, y = sim.paths[a], sim.paths[b]
             out[i] = mom.correlation(x, y) if kind == "corr" else mom.regression_slope(x, y)
         elif name.startswith("gini_"):

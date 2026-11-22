@@ -84,12 +84,18 @@ def tensor_rule(nodes: list[Array], weights: list[Array]) -> tuple[Array, Array]
     weights multiplied. The rows follow ``itertools.product`` order."""
     if len(nodes) != len(weights) or not nodes:
         raise ValidationError("need one weight vector per node vector")
+    nodes = [check_array(x, "nodes", ndim=1) for x in nodes]
+    weights = [check_array(x, "weights", ndim=1) for x in weights]
+    if any(x.size == 0 or x.size != w.size for x, w in zip(nodes, weights, strict=True)):
+        raise ValidationError("each node vector needs a non-empty weight vector of equal length")
     grids = np.meshgrid(*nodes, indexing="ij")
     w: Array = np.ones((1,) * len(nodes), dtype=np.float64)
     for i, wi in enumerate(weights):
         shape = [1] * len(nodes)
         shape[i] = len(wi)
         w = w * np.asarray(wi).reshape(shape)
+    if not np.all(np.isfinite(w)):
+        raise ValidationError("the product weights overflow: rescale the weights")
     return np.stack([g.ravel() for g in grids], axis=1), np.asarray(w).ravel()
 
 

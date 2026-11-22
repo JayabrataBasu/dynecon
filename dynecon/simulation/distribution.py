@@ -23,7 +23,7 @@ from dynecon.numerics.fixedpoint import fixed_point
 from dynecon.numerics.markov import stationary_distribution
 from dynecon.simulation.kernels import distribution_lottery_numba, distribution_lottery_numpy
 from dynecon.utils.jit import NUMBA_AVAILABLE
-from dynecon.utils.validation import check_array, check_finite
+from dynecon.utils.validation import check_array, check_finite, check_int
 
 TOP_MASS_WARN = 0.01  # mass on the last asset node above which the grid is called too small
 
@@ -114,10 +114,10 @@ def iterate_distribution(
     _, _, P = _parts(solution)
     k, w, _ = lottery_weights(solution)
     _, lottery = resolve_backend("distribution_lottery", backend=backend)
-    out = np.ascontiguousarray(mu, dtype=np.float64)
+    out = np.ascontiguousarray(check_array(mu, "mu"))
     if out.shape != k.shape:
         raise ValidationError(f"mu must have shape {k.shape}, got {out.shape}")
-    for _ in range(n):
+    for _ in range(check_int(n, "n", 0, 10**6)):
         out = np.asarray(lottery(out, k, w), dtype=np.float64) @ P
     return out
 
@@ -177,19 +177,28 @@ def _direct_stationary(T: sparse.csr_matrix) -> Array:
 
 def aggregate(mu: Array, values: npt.ArrayLike) -> float:
     """Expectation ``sum(mu * values)``; ``values`` broadcasts against ``mu``."""
-    return float(np.sum(mu * np.asarray(values, dtype=np.float64)))
+    m, v = check_array(mu, "mu"), check_array(values, "values")
+    try:
+        total = float(np.sum(m * v))
+    except ValueError:
+        raise ValidationError(f"values {v.shape} do not broadcast against mu {m.shape}") from None
+    if not np.isfinite(total):
+        raise ValidationError("the expectation overflows: rescale mu or values")
+    return total
 
 
 def marginal_distribution(mu: Array, axis: int) -> Array:
     """Marginal mass: ``axis=0`` over assets (sums shocks out), ``axis=1`` over shocks."""
-    if axis not in (0, 1):
-        raise ValidationError("axis must be 0 (assets) or 1 (shocks)")
-    return np.asarray(mu.sum(axis=1 - axis), dtype=np.float64)
+    axis = check_int(axis, "axis", 0, 1)
+    return np.asarray(check_array(mu, "mu", ndim=2).sum(axis=1 - axis), dtype=np.float64)
 
 
 def cdf(mass: Array) -> Array:
     """Cumulative distribution of a 1-D mass vector."""
-    return np.asarray(np.cumsum(mass), dtype=np.float64)
+    total = np.asarray(np.cumsum(check_array(mass, "mass", ndim=1)), dtype=np.float64)
+    if not np.all(np.isfinite(total)):
+        raise ValidationError("the cumulative mass overflows: rescale mass")
+    return total
 
 
 def quantile(mass: Array, grid: Array, q: float) -> float:

@@ -21,6 +21,7 @@ from dynecon.model.compiled import CompiledModel
 from dynecon.model.problems import SavingProblem
 from dynecon.solvers.diagnostics import euler_errors, policy_monotone_in_assets
 from dynecon.utils.provenance import collect_provenance
+from dynecon.utils.validation import check_finite, check_int
 
 __all__ = ["solve_many"]
 
@@ -32,11 +33,17 @@ def _points(
 ) -> list[dict[str, float]]:
     if isinstance(grid, Mapping):
         names = list(grid)
+        if not all(isinstance(v, (list, tuple, np.ndarray)) for v in grid.values()):
+            raise ValidationError("each entry of `param_grid` must be a list of numbers")
         sizes = {len(v) for v in grid.values()}
         if len(sizes) != 1:
             raise ValidationError("all parameter lists in `param_grid` must have the same length")
-        return [dict(zip(names, vals, strict=True)) for vals in zip(*grid.values(), strict=True)]
-    return [dict(p) for p in grid]
+        pts = [dict(zip(names, vals, strict=True)) for vals in zip(*grid.values(), strict=True)]
+    elif isinstance(grid, (list, tuple)) and all(isinstance(p, Mapping) for p in grid):
+        pts = [dict(p) for p in grid]
+    else:
+        raise ValidationError("param_grid must be a mapping of lists or a list of dicts")
+    return [{k: check_finite(v, f"param_grid[{k!r}]") for k, v in p.items()} for p in pts]
 
 
 def _check_batchable(model: CompiledModel, others: list[CompiledModel]) -> None:
@@ -70,6 +77,8 @@ def solve_many(
     from dynecon.model.specs import ParamView
     from dynecon.numerics.backends.jax_kernels import interp_linear
 
+    tol = check_finite(tol, "tol", positive=True)
+    max_iter = check_int(max_iter, "max_iter", 1)
     prob = model.problem
     if not isinstance(prob, SavingProblem) or not prob.supports_egm:
         raise ValidationError("solve_many needs a 'saving' problem with marginal fields (EGM)")

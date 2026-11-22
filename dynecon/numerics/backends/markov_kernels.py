@@ -41,3 +41,47 @@ def markov_paths_numba(cdf: Array, u: Array, init: IntArray) -> IntArray:
             s = k
             out[t + 1, a] = s
     return out
+
+
+def gth_numpy(A: Array) -> tuple[Array, bool]:
+    """Grassmann-Taksar-Heyman elimination on a copy of ``A``; ``(pi, False)`` if reducible."""
+    A = A.copy()
+    n = A.shape[0]
+    for k in range(n - 1, 0, -1):
+        s = A[k, :k].sum()
+        if s <= 0.0:
+            return np.zeros(n), False
+        A[:k, k] /= s
+        A[:k, :k] += np.outer(A[:k, k], A[k, :k])
+    pi = np.zeros(n, dtype=np.float64)
+    pi[0] = 1.0
+    for j in range(1, n):
+        pi[j] = pi[:j] @ A[:j, j]
+    return pi / pi.sum(), True
+
+
+@jit
+def gth_numba(A: Array) -> tuple[Array, bool]:
+    A = A.copy()
+    n = A.shape[0]
+    pi = np.zeros(n)
+    for k in range(n - 1, 0, -1):
+        s = 0.0
+        for j in range(k):
+            s += A[k, j]
+        if s <= 0.0:
+            return pi, False
+        for i in range(k):
+            A[i, k] /= s
+        for i in range(k):
+            for j in range(k):
+                A[i, j] += A[i, k] * A[k, j]
+    pi[0] = 1.0
+    total = 1.0
+    for j in range(1, n):
+        v = 0.0
+        for i in range(j):
+            v += pi[i] * A[i, j]
+        pi[j] = v
+        total += v
+    return pi / total, True

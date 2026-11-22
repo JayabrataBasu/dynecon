@@ -1,8 +1,8 @@
 {
-  "dynecon": "0.2.0",
+  "dynecon": "0.3.0",
   "quantecon": "0.13.1",
   "numpy": "2.5.4",
-  "python": "3.14.8",
+  "python": "3.12.16",
   "sections": [
     {
       "name": "Markov discretization (Tauchen, Rouwenhorst)",

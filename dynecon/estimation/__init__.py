@@ -3,7 +3,12 @@
 from dynecon.estimation.bayes import bayes_estimate, metropolis
 from dynecon.estimation.hmc import hmc
 from dynecon.estimation.identification import identification_report, loss_profile
-from dynecon.estimation.kalman import kalman_filter, loglik_state_space
+from dynecon.estimation.kalman import (
+    kalman_filter,
+    kalman_smoother,
+    kalman_stationary,
+    loglik_state_space,
+)
 from dynecon.estimation.mle import mle
 from dynecon.estimation.moments import (
     MomentSet,
@@ -20,6 +25,8 @@ __all__ = [
     "hmc",
     "identification_report",
     "kalman_filter",
+    "kalman_smoother",
+    "kalman_stationary",
     "loglik_state_space",
     "loss_profile",
     "make_moment_fn",

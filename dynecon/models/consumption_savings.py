@@ -10,9 +10,12 @@ from __future__ import annotations
 
 from typing import Any
 
+from dynecon.core.errors import ValidationError
 from dynecon.model import AR1Shock, Control, Model, Param, State
+from dynecon.models._equilibrium_helpers import open_unit
 from dynecon.models.registry import register, split_overrides
 from dynecon.models.utility import crra, crra_marginal, crra_marginal_inverse
+from dynecon.utils.validation import check_finite
 
 __all__ = ["ANALYTIC", "CALIBRATION_SOURCE", "DEFAULTS", "PARAMS", "build", "mpc_perfect_foresight"]
 
@@ -42,7 +45,17 @@ DEFAULTS: dict[str, Any] = {
 
 def mpc_perfect_foresight(beta: float, sigma: float, r: float) -> float:
     """Marginal propensity to consume out of wealth, infinite horizon, no income risk."""
-    return float(1.0 - beta ** (1.0 / sigma) * (1.0 + r) ** ((1.0 - sigma) / sigma))
+    beta, sigma = (
+        open_unit(beta, "beta", right_closed=True),
+        check_finite(sigma, "sigma", positive=True),
+    )
+    r = check_finite(r, "r")
+    if r <= -1.0:
+        raise ValidationError(f"r must exceed -1, got {r}")
+    try:
+        return float(1.0 - beta ** (1.0 / sigma) * (1.0 + r) ** ((1.0 - sigma) / sigma))
+    except OverflowError:
+        raise ValidationError("the marginal propensity overflows for this sigma") from None
 
 
 ANALYTIC = {"mpc_perfect_foresight": mpc_perfect_foresight}

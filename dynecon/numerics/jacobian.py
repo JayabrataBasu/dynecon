@@ -12,7 +12,8 @@ from collections.abc import Callable
 import numpy as np
 import numpy.typing as npt
 
-from dynecon.utils.validation import check_array
+from dynecon.core.errors import ValidationError
+from dynecon.utils.validation import check_array, check_finite
 
 __all__ = ["numerical_jacobian"]
 
@@ -27,6 +28,7 @@ def numerical_jacobian(
     The step for coordinate ``i`` is ``eps * max(1, |x_i|)`` when ``relative`` else ``eps``.
     """
     x0 = check_array(x, "x", ndim=1)
+    eps = check_finite(eps, "eps", positive=True)
     f0 = np.atleast_1d(np.asarray(F(x0), dtype=np.float64))
     jac = np.empty((f0.shape[0], x0.shape[0]), dtype=np.float64)
     for i in range(x0.shape[0]):
@@ -35,4 +37,6 @@ def numerical_jacobian(
         xp[i] += h
         xm[i] -= h
         jac[:, i] = (np.atleast_1d(F(xp)) - np.atleast_1d(F(xm))) / (2.0 * h)
+    if not np.all(np.isfinite(jac)):
+        raise ValidationError("F returned non-finite values near x")
     return jac

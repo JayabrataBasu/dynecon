@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from dynecon.model import AR1Shock, Model, Param, State
+from dynecon.models._equilibrium_helpers import open_unit
 from dynecon.models.registry import register, split_overrides
 from dynecon.models.utility import crra_marginal
 
@@ -36,6 +37,7 @@ DEFAULTS: dict[str, Any] = {"n_z": 9}
 
 def log_utility_price_dividend(beta: float) -> float:
     """Price-dividend ratio under log utility: ``beta / (1 - beta)``."""
+    beta = open_unit(beta, "beta")
     return float(beta / (1.0 - beta))
 
 
