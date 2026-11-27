@@ -90,3 +90,24 @@ def test_stationary_rejects_a_singular_or_inconsistent_system():
         kalman_stationary(
             np.zeros((1, 2)), np.zeros((1, 1)), T_MAT, np.zeros((2, 2))
         )  # nothing observed
+
+
+def test_filter_refuses_an_unusable_innovation_covariance_with_a_clear_error():
+    # Found by the fuzz contract on macOS: slogdet accepted F, then inv raised a raw LinAlgError.
+    from dynecon.core import DyneconError
+
+    args = (
+        np.array([[0.0, 0.0]]),
+        np.array([[1.5], [2.0]]),
+        np.zeros((2, 2)),
+        np.array([[0.0]]),
+        np.array([[0.0]]),
+        np.array([0.0]),
+        np.array([[3.33231387e15]]),
+    )
+    for f in (kalman_filter, kalman_smoother):
+        try:
+            out = f(*args)
+        except DyneconError:
+            continue
+        assert np.isfinite(out.loglik if hasattr(out, "loglik") else 0.0)

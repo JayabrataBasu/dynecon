@@ -97,10 +97,15 @@ def kalman_filter(
             Zt, Ht = Z[idx], H[np.ix_(idx, idx)]
             v = obs[t, idx] - Zt @ a
             F = Zt @ P @ Zt.T + Ht
+            if not np.isfinite(F).all():
+                raise ValidationError("innovation covariance is not finite (badly scaled system)")
             sign, logdet = np.linalg.slogdet(F)
             if sign <= 0:
                 raise ValidationError("innovation covariance is not positive definite")
-            Finv = np.asarray(np.linalg.inv(F), dtype=np.float64)
+            try:
+                Finv = np.asarray(np.linalg.inv(F), dtype=np.float64)
+            except np.linalg.LinAlgError as exc:  # slogdet and inv can disagree (platform LAPACK)
+                raise ValidationError("innovation covariance is singular (badly scaled)") from exc
             loglik += -0.5 * (idx.size * np.log(2 * np.pi) + logdet + v @ Finv @ v)
             used += idx.size
             K = P @ Zt.T @ Finv
