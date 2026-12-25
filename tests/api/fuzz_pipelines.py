@@ -253,10 +253,14 @@ PIPELINES.update(
 PIPELINES["resolve_config"] = Target(
     lambda a: resolve_config(EGMConfig, a[0]),
     T(
-        st.dictionaries(
-            st.sampled_from(["tol", "max_iter", "damping", "anderson", "bogus"]),
-            st.one_of(real, counts, junk),
-            max_size=3,
+        mostly(
+            st.fixed_dictionaries({}, optional={"tol": scalar(1e-9, 1e-3), "max_iter": ints(1, 9)}),
+            st.dictionaries(
+                st.sampled_from(["tol", "max_iter", "damping", "anderson", "bogus"]),
+                st.one_of(real, counts, junk),
+                max_size=3,
+            ),
+            n=1,
         )
     ),
     (resolve_config,),
@@ -273,7 +277,7 @@ _wild_household = st.tuples(
     scalar(0.85, 0.985), scalar(1.0, 4.0), scalar(-0.01, 0.03), scalar(0.0, 0.95),
     scalar(0.02, 0.3), ints(8, 14), ints(2, 3),
 )  # fmt: skip
-HOUSEHOLD = st.one_of(_valid_household, _valid_household, _valid_household, _wild_household)
+HOUSEHOLD = mostly(_valid_household, _wild_household)
 
 
 def _household_model(key: tuple[Any, ...]) -> Any:
@@ -520,12 +524,14 @@ PIPELINES.update(
         ),
         "reservation_wage": Target(
             lambda a: mccall.reservation_wage(_solve_model(("mccall", a[0]))),
-            T(st.dictionaries(st.sampled_from(["beta", "c", "n_w"]), st.one_of(st.floats(0.0, 1.0), wild, ints(3, 15)), max_size=2)),
+            T(mostly(st.fixed_dictionaries({"beta": st.floats(0.6, 0.95), "n_w": ints(3, 15)}),
+                     st.dictionaries(st.sampled_from(["beta", "c", "n_w"]), st.one_of(st.floats(0.0, 1.0), wild, ints(3, 15)), max_size=2), n=1)),
             (mccall.reservation_wage,), min_valid=0.1, max_examples=40, keep=NOCHECK,  # nan is the documented "no offer accepted"
         ),
         "build_model": Target(
             lambda a: build_model(a[0]),
             T(st.one_of(
+                st.tuples(st.just("rbc"), st.fixed_dictionaries({"beta": st.floats(0.9, 0.99)})),
                 st.sampled_from(["consumption_savings", "bogus", "x:y", "dynecon.models.rbc:build", "math:nope", "", None, 3]),
                 st.tuples(st.sampled_from(["consumption_savings", "rbc"]), st.dictionaries(st.sampled_from(["beta", "bogus"]), real, max_size=2)),
                 st.dictionaries(st.sampled_from(["name", "model", "overrides"]), junk, max_size=2),
@@ -681,12 +687,10 @@ _metrics = {
     "zero": lambda sol: 0.0,
     "text": lambda sol: "x",
 }
-_claim_payoffs = st.one_of(
+_claim_payoffs = mostly(
     hnp.arrays(np.float64, (6,), elements=st.floats(-3.0, 3.0)),
-    hnp.arrays(np.float64, (6,), elements=st.floats(-3.0, 3.0)),
-    vec(),
-    array_nd(),
-    junk,
+    st.one_of(vec(), array_nd(), junk),
+    n=2,
 )
 
 PIPELINES.update(

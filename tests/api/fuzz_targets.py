@@ -406,7 +406,13 @@ TARGETS: dict[str, Target] = {
     "exp_grid": call(exp_grid, T(real, real, counts, real)),
     "uniform_grid": call(uniform_grid, T(real, real, counts)),
     "make_grid": call(
-        make_grid, T(st.sampled_from(["uniform", "exp", "bogus", None, 3]), real, real, counts)
+        make_grid,
+        T(
+            st.sampled_from(["uniform", "exp", "bogus", None, 3]),
+            mostly(st.floats(-3.0, 0.0), real, n=2),
+            mostly(st.floats(1.0, 3.0), real, n=2),
+            ints(2, 25),
+        ),
     ),
     "stationary_distribution": Target(
         agree_across_backends(stationary_distribution),
