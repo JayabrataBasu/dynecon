@@ -12,7 +12,7 @@ from typing import Any
 
 from dynecon.core.errors import ValidationError
 from dynecon.model import AR1Shock, Control, Model, Param, State
-from dynecon.models._equilibrium_helpers import asset_upper_bound
+from dynecon.models._equilibrium_helpers import asset_upper_bound, open_unit
 from dynecon.models.registry import register, split_overrides
 from dynecon.models.utility import crra, crra_marginal, crra_marginal_inverse
 from dynecon.simulation.distribution import aggregate
@@ -92,6 +92,7 @@ def equilibrium(**overrides: Any) -> EquilibriumSolution:
     if "r" in overrides:
         raise ValidationError("r is the equilibrium price; do not override it")
     kw = {k: v for k, v in opts.items() if k != "r"}
+    beta = open_unit(opts["beta"], "beta", right_closed=True)
 
     def excess(r: float, sol: Any, mu: Any) -> tuple[float, dict[str, float]]:
         bonds = aggregate(mu, sol.grids["assets"][:, None])
@@ -100,7 +101,7 @@ def equilibrium(**overrides: Any) -> EquilibriumSolution:
     return solve_stationary_equilibrium(
         lambda r: build(r=r, **kw).compile(),
         "r",
-        (-0.1, 1.0 / opts["beta"] - 1.0 - 1e-6),
+        (-0.1, 1.0 / beta - 1.0 - 1e-6),
         excess,
         tol=1e-10,
     )

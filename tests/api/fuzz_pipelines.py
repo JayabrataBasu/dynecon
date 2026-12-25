@@ -24,6 +24,7 @@ from fuzz_targets import (
     ints,
     junk,
     kalman_args,
+    mostly,
     real,
     rngs,
     scalar,
@@ -129,20 +130,14 @@ def _value(key: str, default: float) -> st.SearchStrategy[Any]:
     if key in _SIZE_KEYS:
         return ints(2, 12)
     lo, hi = (0.0, 0.3) if default == 0.0 else sorted((0.5 * default, 1.5 * default))
-    return st.one_of(
-        st.floats(lo, hi),
-        st.floats(lo, hi),
-        st.floats(lo, hi),
-        wild,
-        st.sampled_from([0.0, 1.0, -1.0, 100.0]),
-    )
+    return mostly(st.floats(lo, hi), st.one_of(wild, st.sampled_from([0.0, 1.0, -1.0, 100.0])), n=4)
 
 
 @st.composite
 def model_call(draw: st.DrawFn, only: tuple[str, ...] | None = None) -> tuple[str, dict[str, Any]]:
     """A registered model name (rarely a bogus one) and parameter or grid overrides."""
     names = sorted(only or MODEL_KEYS)
-    name = draw(st.one_of(st.sampled_from(names), st.sampled_from(names), st.just("bogus")))
+    name = draw(mostly(st.sampled_from(names), st.just("bogus")))
     keys = MODEL_KEYS.get(name, {"x": 1.0})
     chosen = draw(
         st.lists(st.sampled_from([*sorted(keys), "bogus_param"]), max_size=4, unique=True)
@@ -407,7 +402,7 @@ def _dsge_call(draw: st.DrawFn) -> tuple[str, tuple[tuple[str, float], ...]]:
     out: dict[str, float] = {}
     for k in chosen:
         d = keys[k]
-        out[k] = draw(st.one_of(*[st.floats(0.7 * d, 1.3 * d)] * 5, wild))
+        out[k] = draw(mostly(st.floats(0.7 * d, 1.3 * d), wild))
     return name, tuple(sorted(out.items()))
 
 
@@ -567,8 +562,8 @@ def _ar_moments(model: Any, seed: int) -> Any:
     return np.array([y.var(), np.corrcoef(y[1:], y[:-1])[0, 1]])
 
 
-_free = st.sampled_from(
-    [["rho", "sigma"], ["rho", "sigma"], ["rho"], ["bogus"], [], ["rho", "rho"]]
+_free = mostly(
+    st.sampled_from([["rho", "sigma"], ["rho"]]), st.sampled_from([["bogus"], [], ["rho", "rho"]])
 )
 
 
@@ -627,13 +622,12 @@ PIPELINES.update(
             T(
                 _moment_names,
                 st.one_of(st.none(), st.dictionaries(st.sampled_from(["max_iter", "bogus"]), ints(5, 100), max_size=2)),
-                st.one_of(
-                    st.none(),
-                    st.fixed_dictionaries(
-                        {"n_periods": ints(2, 12)},
-                        optional={"n_agents": ints(2, 12), "bogus": ints(2, 12)},
+                mostly(
+                    st.fixed_dictionaries({"n_periods": ints(2, 12)}, optional={"n_agents": ints(2, 12)}),
+                    st.one_of(
+                        st.none(),
+                        st.dictionaries(st.sampled_from(["n_periods", "n_agents", "bogus"]), ints(2, 12), max_size=3),
                     ),
-                    st.dictionaries(st.sampled_from(["n_periods", "n_agents"]), ints(2, 12), max_size=2),
                 ),
                 ints(0, 5),
             ),
@@ -641,8 +635,8 @@ PIPELINES.update(
         ),
         "smm": Target(
             lambda a: smm(_dummy_model(), a[0], a[1], _ar_moments, n_obs=a[2], n_sim=a[3], weights=a[4]),
-            T(_free, st.one_of(vec(2), st.just(np.array([1.5, 0.5]))), ints(20, 200), scalar(0.5, 3.0),
-              st.sampled_from(["identity", "identity", "optimal", "bogus", None])),
+            T(_free, mostly(st.just(np.array([1.5, 0.5])), vec(2)), ints(20, 200), scalar(0.5, 3.0),
+              mostly(st.sampled_from(["identity", "optimal"]), st.sampled_from(["bogus", None]))),
             (smm,), min_valid=0.05, max_examples=25,
         ),
         "identification_report": Target(
@@ -669,12 +663,17 @@ PIPELINES.update(
 # ---- batch solves, sweeps and one-period claims -------------------------------------------------
 _HH_KEY = (0.95, 2.0, 0.02, 0.9, 0.1, 10, 2)
 _grid_values = st.lists(st.one_of(st.floats(0.85, 0.98), real), max_size=3)
-_param_grids = st.one_of(
-    st.dictionaries(st.sampled_from(["beta", "sigma", "r", "bogus"]), _grid_values, max_size=2),
-    st.lists(
-        st.dictionaries(st.sampled_from(["beta", "sigma", "bogus"]), real, max_size=2), max_size=3
+_param_grids = mostly(
+    st.fixed_dictionaries({"beta": st.lists(st.floats(0.85, 0.98), min_size=1, max_size=3)}),
+    st.one_of(
+        st.dictionaries(st.sampled_from(["beta", "sigma", "r", "bogus"]), _grid_values, max_size=2),
+        st.lists(
+            st.dictionaries(st.sampled_from(["beta", "sigma", "bogus"]), real, max_size=2),
+            max_size=3,
+        ),
+        junk,
     ),
-    junk,
+    n=4,
 )
 _metrics = {
     "mean_c": lambda sol: float(np.mean(sol.policy["consumption"])),
@@ -783,12 +782,6 @@ def _sm_moments(kind: str) -> Any:
         "empty": lambda mu, c, a_next, a_grid, z, p: [],
         "text": lambda mu, c, a_next, a_grid, z, p: "x",
     }[kind]
-
-
-def mostly(valid: Any, bad: Any, n: int = 6) -> Any:
-    """Valid values most of the time (so the deep code is reached), bad ones now and then."""
-    # (st.one_of de-duplicates repeated strategies, so repetition would not weight anything)
-    return st.integers(0, n).flatmap(lambda i: bad if i == n else valid)
 
 
 _sm_kinds = mostly(st.just("ok"), st.sampled_from(["nan", "empty", "text"]))

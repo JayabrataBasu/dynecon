@@ -173,7 +173,7 @@ def elasticities(
 ) -> dict[str, float]:
     """Central-difference elasticities ``d ln metric / d ln param`` (needs positive values)."""
     rel_change = check_finite(rel_change, "rel_change")
-    if not 0.0 < rel_change < 1.0:
+    if not 0.0 < 1.0 - rel_change < 1.0:  # also refuses steps lost to rounding
         raise ValidationError(f"rel_change must lie in (0, 1), got {rel_change}")
     compiled = model if isinstance(model, CompiledModel) else build_model(model).compile()
     base = compiled.parameters.values

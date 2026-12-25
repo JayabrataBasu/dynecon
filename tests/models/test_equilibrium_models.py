@@ -2,6 +2,7 @@
 
 import pytest
 
+from dynecon.core import ValidationError
 from dynecon.models import aiyagari, huggett
 
 COMPLETE = 1 / 0.96 - 1
@@ -87,3 +88,9 @@ def test_full_grid_aiyagari_converges() -> None:
     eq = aiyagari.equilibrium(sigma=3.0, n_a=500, n_z=7)
     assert eq.converged and eq.price < COMPLETE
     assert eq.elapsed < 60.0
+
+
+@pytest.mark.parametrize("model", [aiyagari, huggett])
+def test_zero_discount_factor_is_refused_clearly(model) -> None:
+    with pytest.raises(ValidationError, match="beta"):
+        model.equilibrium(beta=0.0)

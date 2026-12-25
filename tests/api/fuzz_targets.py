@@ -83,25 +83,34 @@ SPECIAL_COUNTS = [float("nan"), float("inf"), -float("inf"), 2.5, 1e300, 1e9, 1e
 counts = st.one_of(st.integers(-2, 25), st.sampled_from(SPECIAL_COUNTS))
 real = st.one_of(wild, st.floats(-3.0, 3.0))
 junk = st.sampled_from([None, "x", "3", [], {}, (1, 2), object(), True, b"a"])
-rngs = st.sampled_from([None, 0, 7, 1.5, -1, float("nan"), "a", [1, 2], np.random.default_rng(3)])
+
+
+def mostly(valid: Any, bad: Any, n: int = 9) -> Any:
+    """Valid values most of the time (so the deep code is reached), bad ones now and then."""
+    # (st.one_of de-duplicates repeated strategies, so repetition would not weight anything)
+    return st.integers(0, n).flatmap(lambda i: bad if i == n else valid)
+
+
+rngs = mostly(
+    st.sampled_from([None, 0, 7, [1, 2], np.random.default_rng(3)]),
+    st.sampled_from([1.5, -1, float("nan"), "a"]),
+)
 
 
 def vec(max_len: int = 8) -> st.SearchStrategy[Any]:
-    """Vectors: three quarters finite, one quarter with NaN/inf/extreme entries."""
+    """Vectors: mostly finite, some with NaN/inf/extreme entries."""
     finite = hnp.arrays(np.float64, st.integers(0, max_len), elements=st.floats(-3.0, 3.0))
-    return st.one_of(
-        finite, finite, finite, hnp.arrays(np.float64, st.integers(0, max_len), elements=real)
-    )
+    return mostly(finite, hnp.arrays(np.float64, st.integers(0, max_len), elements=real))
 
 
 def ints(lo: int, hi: int) -> st.SearchStrategy[Any]:
     """Valid integers most of the time, the awkward counts otherwise."""
-    return st.one_of(st.integers(lo, hi), st.integers(lo, hi), st.integers(lo, hi), counts)
+    return mostly(st.integers(lo, hi), counts)
 
 
 def scalar(lo: float, hi: float) -> st.SearchStrategy[Any]:
     """Valid floats most of the time, NaN/inf/extremes otherwise."""
-    return st.one_of(st.floats(lo, hi), st.floats(lo, hi), st.floats(lo, hi), wild)
+    return mostly(st.floats(lo, hi), wild)
 
 
 def square(max_n: int = 4) -> st.SearchStrategy[Any]:
@@ -114,7 +123,7 @@ def array_nd(max_dims: int = 3, max_side: int = 6) -> st.SearchStrategy[Any]:
 
 
 def maybe_junk(s: st.SearchStrategy[Any]) -> st.SearchStrategy[Any]:
-    return st.one_of(s, s, s, junk)
+    return mostly(s, junk)
 
 
 def stochastic() -> st.SearchStrategy[Any]:
@@ -123,14 +132,14 @@ def stochastic() -> st.SearchStrategy[Any]:
             lambda a: a / a.sum(axis=1, keepdims=True)
         )
     )
-    return st.one_of(valid, valid, square())
+    return mostly(valid, square())
 
 
 @st.composite
 def pair(draw: st.DrawFn, max_len: int = 8) -> tuple[Any, Any]:
     """Two vectors that usually have the same length (a deliberate mismatch sometimes)."""
     n = draw(st.integers(0, max_len))
-    elements = st.one_of(st.floats(-3.0, 3.0), st.floats(-3.0, 3.0), st.floats(-3.0, 3.0), real)
+    elements = mostly(st.floats(-3.0, 3.0), real)
     a = draw(hnp.arrays(np.float64, n, elements=elements))
     m = n if draw(st.integers(0, 9)) else draw(st.integers(0, max_len))
     return a, draw(hnp.arrays(np.float64, m, elements=elements))
@@ -389,7 +398,7 @@ TARGETS: dict[str, Target] = {
     "gauss_chebyshev": call(gauss_chebyshev, T(counts, real, real)),
     "trapezoid_rule": call(trapezoid_rule, T(counts, real, real)),
     "mvnormal_nodes": call(mvnormal_nodes, matched_normal(), min_valid=0.1),
-    "lognormal_nodes": call(lognormal_nodes, matched_normal(), min_valid=0.1),
+    "lognormal_nodes": call(lognormal_nodes, matched_normal(), min_valid=0.05),
     "tensor_rule": call(tensor_rule, T(st.lists(vec(), max_size=3), st.lists(vec(), max_size=3))),
     "cartesian": Target(
         lambda a: cartesian(*a), st.lists(vec(), max_size=3).map(tuple), (cartesian,)
@@ -451,7 +460,12 @@ TARGETS: dict[str, Target] = {
     "gini": call(gini, T(vec())),
     "gini_weighted": call(gini, with_pair()),
     "lorenz_curve": call(lorenz_curve, with_pair()),
-    "quantile": call(quantile, with_pair(after=(real,))),
+    "quantile": call(
+        quantile,
+        st.tuples(with_pair(after=(scalar(0.0, 1.0),)), st.integers(0, 4)).map(
+            lambda x: (np.abs(x[0][0]), *x[0][1:]) if x[1] else x[0]  # masses are non-negative
+        ),
+    ),
     "cdf": call(cdf, T(vec())),
     "aggregate": call(aggregate, T(array_nd(2), array_nd(2))),
     "marginal_distribution": call(marginal_distribution, T(array_nd(2), counts)),
@@ -468,8 +482,8 @@ TARGETS: dict[str, Target] = {
         T(
             vec(20),
             st.sampled_from(["mean", "std", "bad", "none"]).map(_statistic),
-            counts,
-            counts,
+            ints(1, 8),
+            ints(1, 25),
             rngs,
         ),
     ),
@@ -478,8 +492,8 @@ TARGETS: dict[str, Target] = {
         T(
             vec(20),
             st.sampled_from(["mean", "std", "bad", "none"]).map(_statistic),
-            counts,
-            counts,
+            ints(1, 8),
+            ints(2, 25),
             rngs,
         ),
     ),

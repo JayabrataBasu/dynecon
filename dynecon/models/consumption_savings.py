@@ -8,6 +8,7 @@ borrowing constraint make consumption concave in wealth.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from dynecon.core.errors import ValidationError
@@ -53,9 +54,12 @@ def mpc_perfect_foresight(beta: float, sigma: float, r: float) -> float:
     if r <= -1.0:
         raise ValidationError(f"r must exceed -1, got {r}")
     try:
-        return float(1.0 - beta ** (1.0 / sigma) * (1.0 + r) ** ((1.0 - sigma) / sigma))
+        mpc = float(1.0 - beta ** (1.0 / sigma) * (1.0 + r) ** ((1.0 - sigma) / sigma))
     except OverflowError:
-        raise ValidationError("the marginal propensity overflows for this sigma") from None
+        mpc = math.inf
+    if not math.isfinite(mpc):
+        raise ValidationError("the marginal propensity overflows for this sigma")
+    return mpc
 
 
 ANALYTIC = {"mpc_perfect_foresight": mpc_perfect_foresight}
