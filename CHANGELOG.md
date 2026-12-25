@@ -5,7 +5,7 @@ All notable changes are recorded here ([Keep a Changelog](https://keepachangelog
 
 ## [Unreleased]
 
-## [0.3.0] - 2026-11-18
+## [0.3.0] - 2026-12-25
 
 Headline: the library is hardened against bad input and checked against other software and real data.
 Every public non-plotting function is now either covered by a property-based contract test (a clear
