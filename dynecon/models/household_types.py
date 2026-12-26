@@ -199,7 +199,8 @@ def stationary_distribution_with_death(solution: Solution) -> Array:
     newborn[0] = stationary_distribution(P)
 
     def step(mu: Array) -> Array:
-        return s * lottery_step(mu, a, a_next, P, lottery) + (1.0 - s) * newborn
+        out: Array = s * lottery_step(mu, a, a_next, P, lottery) + (1.0 - s) * newborn
+        return out
 
     mu = fixed_point(
         step, newborn, tol=1e-11, max_iter=20_000, anderson=5, norm="l1", name="death"
