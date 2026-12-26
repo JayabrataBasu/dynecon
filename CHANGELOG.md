@@ -5,6 +5,10 @@ All notable changes are recorded here ([Keep a Changelog](https://keepachangelog
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-26
+
+Headline: the library can now follow an economy over time, not only compare steady states.
+
 ### Added
 
 - `solvers.perturbation.second_order` and `simulate_pruned`: second-order perturbation with risk
