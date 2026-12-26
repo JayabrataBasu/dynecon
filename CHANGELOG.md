@@ -5,6 +5,10 @@ All notable changes are recorded here ([Keep a Changelog](https://keepachangelog
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-26
+
+Headline: taxes, public debt and a choice of hours; who gains from a tax reform, with the way there counted.
+
 ### Added
 
 - Households can choose their hours: two new fields of the `saving` problem, `net_wage` and `hours`, solved by EGM.
