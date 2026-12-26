@@ -83,6 +83,13 @@ META: dict[str, dict[str, str]] = {
         "test": "Budgets, first-order conditions and the goods market; replacing a flat tax by itself changes nothing; inequality against the paper; ranking of the two taxes.",
         "example": "x = entrepreneurs.reform(entrepreneurs.equilibrium(), tax_labour=0.532, tax_capital=0.656); x.average_gain",
     },
+    "life_cycle": {
+        "equations": "$c+a'=R(a)+y_h(e,\\varepsilon)$ from age 24 to 100; $V_h=\\max u(c)+\\beta s_hE V_{h+1}(a')+(1-s_h)\\,\\omega\\,u(b(a')+\\kappa)$. A child inherits $b(a')$ after tax; log earnings are a random walk plus a blip, both mixtures of two normals.",
+        "method": "Endogenous grid by age; exact bin-to-bin earnings chances; histogram by type and age; the steady state across generations directly from its linear map; the past of any wealth group by running the chances backwards.",
+        "benchmark": "Hubmer, Halvorsen, Salgado and Ozkan (2026), Table II, columns Basic and Superstar.",
+        "test": "Closed form with bequests, brute force, infinite-horizon limit; people, bequests and budgets add up; wealth, top shares and the reasons for the top gap against the paper; endless fortunes refused.",
+        "example": "from dynecon.models.life_cycle import CALIBRATIONS\nx = life_cycle.population(**CALIBRATIONS['superstar']); x.moments()",
+    },
     "household_types": {
         "equations": "Household as consumption-savings with log utility; $\\ln z$ is an AR(1) plus an i.i.d. shock, each arriving with a fixed probability; a share $1-s$ dies each quarter and is replaced by newborns with $a=0$. Types differ in $\\beta$ or $r$.",
         "method": "EGM per type + histogram with death; Brent on the discount factor for a wealth target, or on the interest rate for market clearing.",
@@ -125,8 +132,8 @@ META: dict[str, dict[str, str]] = {
 def main() -> int:
     out_dir = ROOT / "docs" / "models"
     out_dir.mkdir(parents=True, exist_ok=True)
-    # entrepreneurs has its own solver and result, so it is not in the registry of builders
-    names = sorted([*models.available(), "entrepreneurs"])
+    # these have their own solver and result, so they are not in the registry of builders
+    names = sorted([*models.available(), "entrepreneurs", "life_cycle"])
     for name in names:
         mod = importlib.import_module(f"dynecon.models.{name}")
         meta = META[name]
@@ -162,7 +169,7 @@ Structural options (not parameters): {opts}.
 ```python
 import dynecon as ek
 from dynecon import models
-{("from dynecon.models import " + name) if name in ("aiyagari", "aiyagari_labour", "public_debt", "capital_tax", "entrepreneurs", "household_types", "huggett", "mccall") else ""}
+{("from dynecon.models import " + name) if name in ("aiyagari", "aiyagari_labour", "public_debt", "capital_tax", "entrepreneurs", "household_types", "huggett", "life_cycle", "mccall") else ""}
 {meta["example"]}
 ```
 

@@ -135,4 +135,9 @@ reform  # user-facing entry point; exercised by tests/models/test_capital_tax.py
 distributional_gain  # part of a user-facing result; exercised by tests/models/test_capital_tax.py
 EntrepreneurReform  # result of entrepreneurs.reform; exercised by tests/models/test_entrepreneurs.py
 EntrepreneurEconomy  # result of entrepreneurs.equilibrium; exercised by tests/models/test_entrepreneurs.py
+LifeCyclePopulation  # result of life_cycle.population; exercised by tests/models/test_life_cycle.py
+LifeCycleSolution  # result of solve_life_cycle; exercised by tests/solvers/test_life_cycle_solver.py
+WealthHistory  # result of LifeCyclePopulation.history; exercised by tests/models/test_life_cycle.py
+population  # user-facing entry point; exercised by tests/models/test_life_cycle.py
+wealth_gap  # user-facing entry point; exercised by tests/models/test_life_cycle.py
 TaxReform  # result of capital_tax.reform; exercised by tests/models/test_capital_tax.py

@@ -41,6 +41,19 @@ Honest list of what Dynecon v1 does not do or does only approximately.
   not publish its grids or the level of the entry cost, which is set here so that corporations make 63% of sales.
   The tax rates are the paper's; the library does not search for the best ones. The model has its own solver, so it
   is not in `models.available()` and the general tools (estimation, `cev`, `simulate`) do not apply to it.
+- **`life_cycle`** reproduces the Basic and Superstar columns of Table II in Hubmer et al. (2026) only with a slip in the
+  published program copied by the tests: its pension function does not stop at the right income group, so that all but the
+  highest earners get a rate extrapolated from the top two groups. The library uses the pensions as described; wealth is
+  then 5.3 (Basic) and 5.5 (Superstar) years of income instead of 6.4, and the top shares and the reasons
+  behind them hardly change. In the Basic column the split of the top gap is only within 9 points of the paper, whose
+  numbers rest on one simulated chain of 100,000 people. In the Beta column (`stochastic_beta`) the top 0.1% hold 12.3%
+  against 9.3%; we could not explain this. The paper's warm-glow parameters have no steady state: fortunes above some 150
+  times average wealth are expected to grow by 1% to 5% per generation, and the published number depends on the
+  random draw and on the end of the wealth grid. They are refused; `CALIBRATIONS["warm_glow"]` is our own fit to the same wealth
+  and top share, not the paper's. The columns Returns and Full (different returns, and business owners) are not included.
+  The return is given, the capital market does not clear, and there is no transition between steady states. The general
+  tools (estimation, `cev`, `simulate`) do not apply to it. Choices bunch where a tax bracket starts, which the
+  solver resolves only up to one step of the wealth grid.
 - **Policy values outside the asset grid are clamped** in simulation and histograms; check
   `mass_at_top` / `n_clamped` when choosing the grid.
 - **SMM** is derivative-free; with few simulated periods the objective is noisy even with common

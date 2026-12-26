@@ -30,6 +30,7 @@ from fuzz_targets import (
     rngs,
     scalar,
     square,
+    stochastic,
     vec,
     wild,
 )
@@ -62,6 +63,7 @@ from dynecon.models import (
     entrepreneurs,
     household_types,
     huggett,
+    life_cycle,
     lucas_tree,
     mccall,
     nk3,
@@ -81,6 +83,7 @@ from dynecon.solvers.diagnostics import euler_error_grid, euler_errors
 from dynecon.solvers.dp.vfi import build_payoff_tensor, solve_vfi
 from dynecon.solvers.egm import EGMConfig, solve_egm
 from dynecon.solvers.equilibrium import solve_stationary_equilibrium
+from dynecon.solvers.life_cycle import LifeCycleProblem, solve_life_cycle
 from dynecon.solvers.perturbation import second_order, simulate_pruned, solve_perturbation
 from dynecon.solvers.perturbation.analysis import irf, simulate_linear, theoretical_moments
 from dynecon.solvers.perturbation.steady_state import linearize, steady_state
@@ -91,6 +94,25 @@ from dynecon.solvers.registry import resolve_config
 @cache
 def _tax_economy():
     return capital_tax.equilibrium(n_a=60)
+
+
+_CUTS = (0.1, 0.5, 0.9)
+
+
+@cache
+def _lives():
+    return life_cycle.population(n_a=30, n_ability=2, earnings_cuts=_CUTS)
+
+
+def _life(y, w, P, s, scalars):
+    a = np.linspace(0.0, 10.0, 12)
+    beta, sigma, weight, shift = scalars
+    n = np.shape(P)[0] if np.ndim(P) == 2 else 1
+    return solve_life_cycle(LifeCycleProblem(
+        assets=a, resources=1.02 * a, resources_slope=np.full(12, 1.02), income=[np.resize(y, (n, np.size(w)))] * 3,
+        shock_weights=[w] * 3, transitions=[P] * 2, survival=np.array([s, s, 0.0]), beta=beta, risk_aversion=sigma,
+        bequest_weight=weight, bequest_shift=shift,
+    ))
 
 
 @cache
@@ -661,6 +683,21 @@ PIPELINES.update(
             lambda a: entrepreneurs.reform(_owners_economy(), tax_labour=a[0], tax_capital=a[1], tax_wealth=a[2], n_periods=5, max_iter=5),
             T(scalar(-0.6, 1.0), scalar(-0.6, 1.0), scalar(-0.1, 0.2)),
             (entrepreneurs.reform,), min_valid=0.0, max_examples=5,
+        ),
+        "solve_life_cycle": Target(
+            lambda a: _life(*a[:4], a[4:]),
+            T(vec(), mostly(st.sampled_from([np.ones(1), np.array([0.3, 0.7])]), vec()), stochastic(), scalar(0.0, 1.0), scalar(0.5, 1.1), scalar(0.5, 5.0), scalar(-0.5, 5.0), scalar(-0.5, 5.0)),
+            (solve_life_cycle,), min_valid=0.0,
+        ),
+        "life_cycle.population": Target(
+            lambda a: life_cycle.population(**{"n_a": 30, "n_ability": 2, "earnings_cuts": _CUTS, a[0]: a[1]}).moments(),
+            T(st.sampled_from([*sorted(life_cycle.PARAMS), "a_max", "tol", "bogus"]), scalar(-0.5, 1.5)),
+            (life_cycle.population,), min_valid=0.0, max_examples=10,
+        ),
+        "life_cycle.wealth_gap": Target(
+            lambda a: life_cycle.wealth_gap(_lives().history(a[0], (a[1], a[2])), _lives().history(a[0])),
+            T(st.integers(20, 105), scalar(-0.2, 1.2), scalar(-0.2, 1.2)),
+            (life_cycle.wealth_gap,), min_valid=0.0, max_examples=20,
         ),
         "aiyagari.excess_demand": Target(
             lambda a: aiyagari.excess_demand(np.resize(a[0], np.shape(a[2])), *a[1:5], SimpleNamespace(r=a[5], alpha=a[6], delta=a[7])),

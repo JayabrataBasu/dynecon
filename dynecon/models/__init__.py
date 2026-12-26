@@ -9,6 +9,7 @@ from dynecon.models import (  # noqa: F401
     entrepreneurs,
     household_types,
     huggett,
+    life_cycle,
     lucas_tree,
     mccall,
     nk3,

@@ -115,9 +115,12 @@ dynecon.viz.plot_posterior
 dynecon.viz.plot_simulation
 dynecon.viz.plot_sweep
 dynecon.viz.plot_value
+dynecon.solvers.LifeCycleProblem
+dynecon.solvers.LifeCycleSolution
 dynecon.solvers.SOLVERS
 dynecon.solvers.Solver
 dynecon.solvers.solve
+dynecon.solvers.solve_life_cycle
 dynecon.solvers.perturbation.PerturbationConfig
 dynecon.solvers.perturbation.PerturbationSolution
 dynecon.solvers.perturbation.SecondOrderSolution

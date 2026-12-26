@@ -11,6 +11,7 @@ consumption_savings
 entrepreneurs
 household_types
 huggett
+life_cycle
 lucas_tree
 mccall
 nk3

@@ -19,4 +19,5 @@ fails the build. They are stored as jupytext Markdown; `jupytext --to ipynb file
 11_who_spends_a_windfall
 12_should_capital_be_taxed
 13_tax_wealth_or_capital_income
+14_why_are_the_richest_so_rich
 ```
