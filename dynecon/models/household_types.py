@@ -310,7 +310,8 @@ def _solve(
     pooled = np.concatenate(
         [wi * marginal_distribution(mu, 0) for wi, mu in zip(w, mus, strict=True)]
     )
-    return Population(w, tuple(solutions), tuple(mus), grid, np.bincount(node, weights=pooled))
+    mass = np.asarray(np.bincount(node, weights=pooled), dtype=np.float64)
+    return Population(w, tuple(solutions), tuple(mus), grid, mass)
 
 
 def solve_population(
