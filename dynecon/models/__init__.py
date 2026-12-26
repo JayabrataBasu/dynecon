@@ -10,6 +10,7 @@ from dynecon.models import (  # noqa: F401
     nk3,
     olg2,
     rbc,
+    search,
 )
 from dynecon.models.registry import available, load, register
 

@@ -1,4 +1,4 @@
-# First-order perturbation (Klein 2000)
+# Perturbation
 
 For a `dsge` problem `E_t f(y_{t+1}, y_t; p) = 0` Dynecon finds the steady state
 (analytic `steady_state(p)` or `scipy.optimize.root` from `guess(p)`), linearises by
@@ -47,4 +47,21 @@ autocovariances, variance decomposition), `simulate_linear` (also reached throug
 Unit roots count as unstable (a random-walk state raises the explosive error). The three-equation
 NK model is determinate iff `kappa (phi_pi - 1) + (1 - beta) phi_x > 0`.
 
-Second-order perturbation is not in v1.
+## Second order
+
+First-order solutions ignore risk. `second_order(sol)` adds the curvature and risk terms
+(Schmitt-Grohe and Uribe 2004), and `simulate_pruned` simulates with pruning:
+
+```python
+import dynecon as ek
+from dynecon import models
+from dynecon.solvers.perturbation import second_order, simulate_pruned
+
+so = second_order(ek.solve(models.load("rbc", sigma=2.0).compile()))
+so.mean["c"]  # average consumption relative to the steady state (log deviation)
+path = simulate_pruned(so, 1000, rng=0)
+```
+
+`G`, `H` are the second derivatives in the states and `g`, `h` the risk corrections. They come
+from central differences of the equations. Impulse responses, moments and estimation still use the
+first-order solution.

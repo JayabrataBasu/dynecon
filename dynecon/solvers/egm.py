@@ -69,6 +69,39 @@ def _require_egm(model: CompiledModel) -> SavingProblem:
     return prob
 
 
+def egm_step(
+    c_next: Array,
+    prob: SavingProblem,
+    p: Any,
+    beta: float,
+    a: Array,
+    P: Array,
+    gross_next: Array,
+    m_grid: Array,
+    backend: str | None = None,
+) -> Array:
+    """Consumption on the grid today, given consumption and the gross return next period."""
+    mu_fn, inv_mu_fn = prob.marginal_utility, prob.inverse_marginal_utility
+    assert mu_fn is not None and inv_mu_fn is not None
+    mu_next = np.asarray(mu_fn(c_next, p))  # u'(c(a'_k, z'_j)) on the grid
+    rhs = beta * ((gross_next * mu_next) @ P.T)  # [k, j]
+    c_end = np.asarray(inv_mu_fn(rhs, p), dtype=np.float64)
+    m_end = c_end + a[:, None]
+    if np.any(np.diff(m_end, axis=0) <= 0.0):
+        raise ModelSpecificationError(
+            "endogenous grid is not monotone; the problem is non-concave, use method='vfi'"
+        )
+    constrained = m_grid[0] < m_end[0]  # per shock state: the borrowing constraint binds
+    x0 = np.where(constrained, m_grid[0], m_end[0] - 1.0)
+    f0 = np.where(constrained, m_grid[0] - a[0], c_end[0] - 1.0)
+    xk = np.vstack([x0[None, :], m_end])
+    fk = np.vstack([f0[None, :], c_end])
+    out: Array = linear_interp_columns(
+        m_grid.T, xk.T, fk.T, extrapolate="linear", backend=backend, check=False
+    ).T
+    return out
+
+
 def solve_egm(
     model: CompiledModel,
     *,
@@ -83,8 +116,7 @@ def solve_egm(
     """
     cfg = resolve_config(EGMConfig, options)
     prob = _require_egm(model)
-    mu_fn, inv_mu_fn = prob.marginal_utility, prob.inverse_marginal_utility
-    assert mu_fn is not None and inv_mu_fn is not None and prob.marginal_return is not None
+    assert prob.marginal_return is not None
     t0 = perf_counter()
     p = model.p
     a = model.grids[prob.asset]
@@ -113,23 +145,7 @@ def solve_egm(
         )
 
     def operator(C: Array) -> Array:
-        mu_next = np.asarray(mu_fn(C, p))  # u'(c(a'_k, z'_j')) on the grid
-        rhs = beta * ((gross * mu_next) @ P.T)  # [k, j]
-        c_end = np.asarray(inv_mu_fn(rhs, p), dtype=np.float64)
-        m_end = c_end + a[:, None]
-        if np.any(np.diff(m_end, axis=0) <= 0.0):
-            raise ModelSpecificationError(
-                "endogenous grid is not monotone; the problem is non-concave, use method='vfi'"
-            )
-        constrained = m_grid[0] < m_end[0]  # per shock state: the borrowing constraint binds
-        x0 = np.where(constrained, m_grid[0], m_end[0] - 1.0)
-        f0 = np.where(constrained, m_grid[0] - a_min, c_end[0] - 1.0)
-        xk = np.vstack([x0[None, :], m_end])
-        fk = np.vstack([f0[None, :], c_end])
-        out: Array = linear_interp_columns(
-            m_grid.T, xk.T, fk.T, extrapolate="linear", backend=backend, check=False
-        ).T
-        return out
+        return egm_step(C, prob, p, beta, a, P, gross, m_grid, backend)
 
     C0 = np.maximum(m_grid - a_min, 1e-8)
     if initial is not None and np.shape(initial) == C0.shape and np.all(np.asarray(initial) > 0):

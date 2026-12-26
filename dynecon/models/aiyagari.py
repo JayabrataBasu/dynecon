@@ -18,26 +18,35 @@ and risk, against 0.27 for Tauchen (``tests/models/test_aiyagari_table2.py``).
 from __future__ import annotations
 
 import warnings
+from dataclasses import dataclass
 from typing import Any
 
-from dynecon.core.errors import GridWarning, ValidationError
+import numpy as np
+import numpy.typing as npt
+
+from dynecon.core.errors import ConvergenceWarning, GridWarning, ValidationError
 from dynecon.model import AR1Shock, Control, Model, Param, State
 from dynecon.models._equilibrium_helpers import asset_upper_bound, open_unit
 from dynecon.models.registry import register, split_overrides
 from dynecon.models.utility import crra, crra_marginal, crra_marginal_inverse, ieee
-from dynecon.simulation.distribution import aggregate
+from dynecon.numerics._dispatch import resolve_backend
+from dynecon.numerics.fixedpoint import fixed_point
+from dynecon.simulation.distribution import TOP_MASS_WARN, aggregate, bracket, lottery_step
+from dynecon.solvers.egm import egm_step
 from dynecon.solvers.equilibrium import EquilibriumSolution, solve_stationary_equilibrium
-from dynecon.utils.validation import check_finite
+from dynecon.utils.validation import check_array, check_finite
 
 __all__ = [
     "ANALYTIC",
     "CALIBRATION_SOURCE",
     "DEFAULTS",
     "PARAMS",
+    "TransitionPath",
     "build",
     "capital_demand",
     "equilibrium",
     "excess_demand",
+    "transition",
     "wage",
 ]
 
@@ -195,6 +204,174 @@ def equilibrium(
         (-delta + 1e-4, 1.0 / beta - 1.0 - 1e-6),
         excess,
         tol=1e-10,
+    )
+
+
+@dataclass(frozen=True)
+class TransitionPath:
+    """Perfect-foresight paths after a one-off TFP shock; entry ``t`` of each array is period t."""
+
+    tfp: npt.NDArray[np.float64]
+    capital: npt.NDArray[np.float64]  # held entering period t, so capital[0] is the initial one
+    r: npt.NDArray[np.float64]
+    wage: npt.NDArray[np.float64]
+    consumption: npt.NDArray[np.float64]
+    output: npt.NDArray[np.float64]
+    capital_end: float  # held after the last period
+    steady_state: EquilibriumSolution  # the one the economy converges to
+    converged: bool
+    iterations: int
+    residual: float  # largest undamped update of capital, relative to the steady state
+
+
+def _initial_distribution(initial: Any, a: Any, z: Any, P: Any) -> Any:
+    """The wealth distribution of ``initial`` on the asset grid ``a``, preserving mean wealth."""
+    if (
+        not isinstance(initial, EquilibriumSolution)
+        or initial.model is None
+        or initial.model.name != "aiyagari"
+        or initial.distribution is None
+    ):
+        raise ValidationError("initial must be the result of aiyagari.equilibrium")
+    shock = initial.model.shock_process("income")
+    if shock.P.shape != P.shape or not (np.allclose(shock.P, P) and np.allclose(shock.values, z)):
+        raise ValidationError("initial must have the same income process (rho, sigma_e, n_z)")
+    mu, a_old = initial.distribution, initial.model.grids["assets"]
+    k, w, _ = bracket(a, a_old)
+    out = np.zeros((a.shape[0], z.shape[0]))
+    np.add.at(out, k, mu * w[:, None])
+    np.add.at(out, k + 1, mu * (1.0 - w[:, None]))
+    lost = 1.0 - aggregate(out, a[:, None]) / aggregate(mu, a_old[:, None])
+    if lost > 1e-6:
+        warnings.warn(
+            f"{lost:.2%} of initial wealth lies above the new asset grid and is cut: raise a_max",
+            GridWarning,
+            stacklevel=3,
+        )
+    return out
+
+
+def transition(
+    tfp: npt.ArrayLike,
+    *,
+    initial: EquilibriumSolution | None = None,
+    damping: float = 0.05,
+    tol: float = 1e-7,
+    max_iter: int = 500,
+    **overrides: Any,
+) -> TransitionPath:
+    """Transition path after an unforeseen, then perfectly foreseen, TFP path (an "MIT shock").
+
+    The economy starts in the stationary equilibrium (TFP 1). ``tfp[t]`` is productivity in
+    period ``t``; after the last entry it is 1 and households follow their stationary policy, so
+    make the path long enough to die out (:class:`ConvergenceWarning` if capital has not
+    returned within 0.1% of its level, or 5% of its largest deviation). The capital path is found
+    by damped iteration with Anderson acceleration: lower ``damping`` if it diverges. ``tol`` is
+    relative to the level of capital, so lower it in proportion for shocks well below 1%.
+    ``overrides`` are those of :func:`equilibrium`.
+
+    For a permanent change pass ``initial``, the :func:`equilibrium` of the old parameters: the
+    economy starts from its wealth distribution and moves to the equilibrium of ``overrides``,
+    which hold from period 0 (``tfp=np.ones(n)`` for no TFP shock). The income process must be
+    the same in both.
+    """
+    z_path = check_array(tfp, "tfp", ndim=1)
+    if z_path.size == 0 or not np.all(z_path > 0.0):
+        raise ValidationError("tfp must be a non-empty path of positive numbers")
+    damping = check_finite(damping, "damping")
+    if not 0.0 < damping <= 1.0:
+        raise ValidationError("damping must lie in (0, 1]")
+    tol = check_finite(tol, "tol", positive=True)
+    eq = equilibrium(**overrides)
+    hh, model, mu_ss = eq.household_solution, eq.model, eq.distribution
+    assert hh is not None and model is not None and mu_ss is not None
+    prob: Any = model.problem
+    p = model.p
+    a = model.grids["assets"]
+    shock = model.shock_process("income")
+    z, P = shock.values, shock.P
+    _, lottery = resolve_backend("distribution_lottery", backend=None)
+    n_t = z_path.size
+    k_ss = eq.aggregates["capital_supply"]
+    mu_0, k_0 = mu_ss, k_ss
+    if initial is not None:
+        mu_0 = _initial_distribution(initial, a, z, P)
+        k_0 = aggregate(mu_0, a[:, None])
+    top = 0.0
+
+    def prices(k: Any) -> tuple[Any, Any]:
+        r = p.alpha * z_path * k ** (p.alpha - 1.0) - p.delta
+        return r, (1.0 - p.alpha) * z_path * k**p.alpha
+
+    def paths(k: Any) -> tuple[Any, Any]:
+        """Household capital held after each period, and consumption, given capital ``k``."""
+        nonlocal top
+        r, w = prices(k)
+        policy: list[Any] = [None] * n_t
+        c_next, r_next = hh.policy["consumption"], eq.price
+        for t in range(n_t - 1, -1, -1):  # backward: policies
+            cash = (1.0 + r[t]) * a[:, None] + w[t] * z[None, :]
+            gross = np.full(cash.shape, 1.0 + r_next)
+            c_next = egm_step(c_next, prob, p, p.beta, a, P, gross, cash)
+            policy[t] = (c_next, cash - c_next)
+            r_next = r[t]
+        mu, top = mu_0, 0.0
+        held, cons = np.empty(n_t), np.empty(n_t)
+        for t, (c, a_next) in enumerate(policy):  # forward: distribution
+            cons[t] = np.sum(mu * c)
+            mu = lottery_step(mu, a, a_next, P, lottery)
+            held[t] = np.sum(mu * a[:, None])
+            top = max(top, float(mu[-1].sum()))
+        return held, cons
+
+    def update(x: Any) -> Any:  # x = capital / steady-state capital
+        held, _ = paths(x * k_ss)
+        return np.concatenate([[k_0 / k_ss], held[:-1] / k_ss])
+
+    start = np.ones(n_t)
+    start[0] = k_0 / k_ss
+    # Acceleration needs a damped map: the undamped one is strongly unstable. ``lower`` keeps
+    # extrapolated capital positive.
+    res = fixed_point(
+        lambda x: x + damping * (update(x) - x),
+        start,
+        tol=tol * damping,
+        max_iter=max_iter,
+        anderson=5,
+        lower=0.05,
+        name="transition",
+    )
+    capital = res.x * k_ss
+    held, cons = paths(capital)
+    r, w = prices(capital)
+    if top > TOP_MASS_WARN:
+        warnings.warn(
+            f"{top:.1%} of the mass reaches the top asset-grid node: raise a_max",
+            GridWarning,
+            stacklevel=2,
+        )
+    gap = abs(float(held[-1]) / k_ss - 1.0)
+    # The second test catches small shocks; 1e-5 is numerical noise in the level.
+    largest = float(np.max(np.abs(capital / k_ss - 1.0)))
+    if res.converged and (gap > 1e-3 or gap > max(0.05 * largest, 1e-5)):
+        warnings.warn(
+            f"capital is still {gap:.2%} from the steady state after the last period: "
+            "lengthen the tfp path",
+            ConvergenceWarning,
+            stacklevel=2,
+        )
+    return TransitionPath(
+        tfp=z_path,
+        capital=capital,
+        r=r,
+        wage=w,
+        consumption=cons,
+        output=z_path * capital**p.alpha,
+        capital_end=float(held[-1]),
+        steady_state=eq,
+        converged=res.converged,
+        iterations=res.iterations,
+        residual=res.residual / damping,
     )
 
 

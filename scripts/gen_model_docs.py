@@ -34,6 +34,13 @@ META: dict[str, dict[str, str]] = {
         "test": "Steady-state identities, $\\delta=1$ reproduces Brock-Mirman, perturbation vs EGM near the steady state, IRF shape.",
         "example": "sol = ek.solve(models.load('rbc').compile()); irf = irf(sol, 'eps_z')",
     },
+    "search": {
+        "equations": "$u'=u+s(1-u)-m\\theta^{1-\\eta}u$, $v=\\theta u$, $\\frac{c\\theta^{\\eta}}{m}=\\beta E[(1-\\gamma)(z'-b)-\\gamma c\\theta'+(1-s)\\frac{c\\theta'^{\\eta}}{m}]$.",
+        "method": "Perturbation.",
+        "benchmark": "Closed-form log-linear elasticity of tightness to productivity (`tightness_elasticity`).",
+        "test": "Free entry and flow balance in the steady state; elasticity against the closed form; a higher $b$ amplifies.",
+        "example": "sol = ek.solve(models.load('search').compile()); irf = irf(sol, 'eps_z')",
+    },
     "mccall": {
         "equations": "$\\bar w=c+\\frac{\\beta}{1-\\beta}E[(w'-\\bar w)^+]$.",
         "method": "Tabular VFI on a `finite_dp` problem.",

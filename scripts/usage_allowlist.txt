@@ -98,6 +98,11 @@ split_rhat  # user-facing entry point or result type; exercised by tests/tutoria
 uniform_grid  # user-facing entry point or result type; exercised by tests/tutorials, not by other library modules
 validate_model  # covered indirectly through the public function that produces/consumes it
 wage  # covered indirectly through the public function that produces/consumes it
+SecondOrderSolution  # result of second_order; exercised by tests/solvers/perturbation/test_second_order.py
+second_order  # user-facing entry point; exercised by tests/solvers/perturbation/test_second_order.py
+simulate_pruned  # user-facing entry point; exercised by tests/solvers/perturbation/test_second_order.py
+tightness_elasticity  # closed-form benchmark; exercised by tests/models/test_search.py
+TransitionPath  # result of aiyagari.transition; exercised by tests/models/test_transition.py
 stationary_moments  # user-facing entry point; caller arrives with gradient-based SMM (#17)
 equilibrium_moments  # user-facing entry point; caller arrives with gradient-based SMM (#17)
 smm_exact  # user-facing estimator; exercised by tests and the tutorial

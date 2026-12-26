@@ -9,7 +9,7 @@ policy, preserving the policy mean and avoiding simulation noise.
 from __future__ import annotations
 
 import warnings
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
@@ -65,6 +65,11 @@ def lottery_weights(solution: Solution) -> tuple[npt.NDArray[np.int64], Array, i
     (zero for well-chosen grids).
     """
     a, a_next, _ = _parts(solution)
+    return bracket(a, a_next)
+
+
+def bracket(a: Array, a_next: Array) -> tuple[npt.NDArray[np.int64], Array, int]:
+    """Lottery nodes, weights and number clamped for asset choices ``a_next`` on grid ``a``."""
     clamped = int(np.sum((a_next < a[0] - 1e-9) | (a_next > a[-1] + 1e-9)))
     a_c = np.clip(a_next, a[0], a[-1])
     k = np.clip(np.searchsorted(a, a_c, side="right") - 1, 0, a.shape[0] - 2).astype(np.int64)
@@ -105,6 +110,12 @@ def _asset_name(solution: Solution) -> str:
     model = solution.model
     assert model is not None and isinstance(model.problem, SavingProblem)
     return model.problem.asset
+
+
+def lottery_step(mu: Array, a: Array, a_next: Array, P: Array, lottery: Any) -> Array:
+    """One histogram step for an asset policy given as arrays (time-varying policies)."""
+    k, w, _ = bracket(a, a_next)
+    return np.asarray(lottery(mu, k, w), dtype=np.float64) @ P
 
 
 def iterate_distribution(

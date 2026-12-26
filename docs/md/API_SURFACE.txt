@@ -117,9 +117,12 @@ dynecon.solvers.Solver
 dynecon.solvers.solve
 dynecon.solvers.perturbation.PerturbationConfig
 dynecon.solvers.perturbation.PerturbationSolution
+dynecon.solvers.perturbation.SecondOrderSolution
 dynecon.solvers.perturbation.TheoreticalMoments
 dynecon.solvers.perturbation.irf
+dynecon.solvers.perturbation.second_order
 dynecon.solvers.perturbation.simulate_linear
+dynecon.solvers.perturbation.simulate_pruned
 dynecon.solvers.perturbation.solve_perturbation
 dynecon.solvers.perturbation.theoretical_moments
 dynecon.solvers.equilibrium.EquilibriumSolution

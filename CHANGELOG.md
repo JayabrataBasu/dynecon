@@ -5,6 +5,15 @@ All notable changes are recorded here ([Keep a Changelog](https://keepachangelog
 
 ## [Unreleased]
 
+### Added
+
+- `solvers.perturbation.second_order` and `simulate_pruned`: second-order perturbation with risk
+  corrections, unconditional means and pruned simulation.
+- Built-in model `search`: Mortensen-Pissarides unemployment with productivity shocks.
+- `models.aiyagari.transition`: perfect-foresight transition path after a one-off TFP shock
+  ("MIT shock"), or after a permanent parameter change with `initial=` the old equilibrium.
+  Checked against the Sequence-Space Jacobian toolkit (`tests/crosscheck/test_transition_ssj.py`).
+
 ## [0.3.0] - 2026-12-25
 
 Headline: the library is hardened against bad input and checked against other software and real data.

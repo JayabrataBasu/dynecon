@@ -113,6 +113,7 @@ def test_all_models_smoke() -> None:
         "nk3",
         "olg2",
         "rbc",
+        "search",
     ]
     quick = {
         "aiyagari": dict(r=0.03, n_a=60, n_z=3),

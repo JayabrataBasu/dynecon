@@ -108,8 +108,8 @@ sphinx-build -b html docs docs/_build/html`.
 
 ## What is not in v1
 
-Time iteration, projection methods, Krusell-Smith and transition paths, HANK, second-order
-perturbation, continuous-time models, HMC, a SymPy front end, plotly, and C/Rust layers are
+Time iteration, projection methods, Krusell-Smith, transition paths outside
+the Aiyagari economy, HANK, continuous-time models, a SymPy front end, plotly, and C/Rust layers are
 post-1.0 (plan Part E). See [`docs/md/known_limits.md`](docs/md/known_limits.md).
 
 ## Development

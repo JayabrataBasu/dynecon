@@ -24,6 +24,11 @@ from dynecon.solvers.perturbation.analysis import (
     theoretical_moments,
 )
 from dynecon.solvers.perturbation.klein import klein_solve
+from dynecon.solvers.perturbation.second_order import (
+    SecondOrderSolution,
+    second_order,
+    simulate_pruned,
+)
 from dynecon.solvers.perturbation.steady_state import linearize, steady_state
 from dynecon.solvers.registry import SOLVERS, resolve_config
 from dynecon.utils.provenance import collect_provenance
@@ -32,9 +37,12 @@ from dynecon.utils.validation import check_finite
 __all__ = [
     "PerturbationConfig",
     "PerturbationSolution",
+    "SecondOrderSolution",
     "TheoreticalMoments",
     "irf",
+    "second_order",
     "simulate_linear",
+    "simulate_pruned",
     "solve_perturbation",
     "theoretical_moments",
 ]

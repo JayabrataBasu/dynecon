@@ -31,4 +31,30 @@ Provide (1) `model_factory(price) -> CompiledModel` and (2) `excess_demand(price
 above the stationary support at every candidate price (the built-in models scale it with
 `1 / (1/beta - 1 - r)` and report `mass_at_top`).
 
-Transition dynamics between equilibria are out of scope for v1: comparisons are stationary.
+## Transition after a TFP shock
+
+`aiyagari.transition(tfp)` computes the perfect-foresight path after an unforeseen productivity
+shock: the economy starts in the stationary equilibrium, `tfp[t]` is productivity in period `t`,
+and it is 1 again after the last entry.
+
+```python
+import numpy as np
+from dynecon.models import aiyagari
+
+path = aiyagari.transition(1.0 + 0.01 * 0.8 ** np.arange(200), sigma=2.0, rho=0.9, sigma_e=0.1)
+path.capital, path.r, path.wage, path.consumption, path.output
+```
+
+Each iteration solves household policies backwards from the stationary policy, pushes the
+distribution forwards and moves the capital path a fraction `damping` towards what households
+hold. Lower `damping` if it diverges. A `ConvergenceWarning` about the last period means the path
+is too short.
+
+For a permanent change, pass the old equilibrium as `initial` and the new parameters as overrides:
+
+```python
+old = aiyagari.equilibrium(sigma=2.0, rho=0.9, sigma_e=0.1)
+path = aiyagari.transition(np.ones(200), initial=old, sigma=2.0, rho=0.9, sigma_e=0.1, delta=0.07)
+```
+
+The income process must be the same in both economies. Only the Aiyagari economy is covered.

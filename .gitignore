@@ -247,3 +247,6 @@ build/
 *.egg-info/
 coverage.xml
 .coverage
+
+# Copyrighted papers kept for reference
+/research/

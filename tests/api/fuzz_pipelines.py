@@ -62,6 +62,7 @@ from dynecon.models import (
     nk3,
     olg2,
     rbc,
+    search,
     utility,
 )
 from dynecon.models._equilibrium_helpers import asset_upper_bound
@@ -73,7 +74,7 @@ from dynecon.solvers.diagnostics import euler_error_grid, euler_errors
 from dynecon.solvers.dp.vfi import build_payoff_tensor, solve_vfi
 from dynecon.solvers.egm import EGMConfig, solve_egm
 from dynecon.solvers.equilibrium import solve_stationary_equilibrium
-from dynecon.solvers.perturbation import solve_perturbation
+from dynecon.solvers.perturbation import second_order, simulate_pruned, solve_perturbation
 from dynecon.solvers.perturbation.analysis import irf, simulate_linear, theoretical_moments
 from dynecon.solvers.perturbation.steady_state import linearize, steady_state
 from dynecon.solvers.pricing import price_one_period_claim, solve_pricing
@@ -124,6 +125,24 @@ def _model_table() -> dict[str, dict[str, float]]:
 
 
 MODEL_KEYS = _model_table()
+_SEARCH_BOUNDS = (
+    (0.9, 0.999),
+    (0.01, 0.2),
+    (0.05, 0.4),
+    (0.2, 0.8),
+    (0.2, 0.8),
+    (0.0, 0.9),
+    (0.3, 2.0),
+)
+_SEARCH = st.one_of(
+    T(*(st.floats(lo, hi) for lo, hi in _SEARCH_BOUNDS)),
+    T(*(scalar(lo, hi) for lo, hi in _SEARCH_BOUNDS)),
+)
+
+
+def _second_order(name: Any, fd_eps: Any) -> Any:
+    so = second_order(_dsge(name), fd_eps=fd_eps)
+    return so.G, so.H, so.g, so.h, so.mean
 
 
 def _value(key: str, default: float) -> st.SearchStrategy[Any]:
@@ -163,7 +182,7 @@ def _solve_model(a: tuple[str, dict[str, Any]]) -> Any:
 
 BUILDERS = (
     aiyagari.build, brock_mirman.build, consumption_savings.build, huggett.build, lucas_tree.build,
-    mccall.build, nk3.build, olg2.build, rbc.build,
+    mccall.build, nk3.build, olg2.build, rbc.build, search.build,
 )  # fmt: skip
 
 PIPELINES: dict[str, Target] = {
@@ -214,6 +233,11 @@ PIPELINES.update(
             olg2.iterate_capital, T(scalar(0.0, 2.0), ints(0, 10), _a, _b, scalar(0.0, 1.0))
         ),
         "rbc.steady_state": call(rbc.steady_state, T(_a, _b, scalar(0.0, 0.2))),
+        "search.steady_state": call(search.steady_state, _SEARCH),
+        "search.tightness_elasticity": call(
+            search.tightness_elasticity,
+            st.tuples(_SEARCH, scalar(0.0, 0.99)).map(lambda x: (*x[0], x[1])),
+        ),
         "aiyagari.capital_demand": call(
             aiyagari.capital_demand,
             T(scalar(-0.08, 0.1), _a, scalar(0.0, 0.2), scalar(0.1, 2.0)),
@@ -459,6 +483,15 @@ PIPELINES.update(
             T(DSGE, ints(1, 12), ints(1, 6), ints(0, 5), rngs, _store),
             (simulate_linear,), min_valid=0.1, max_examples=60,
         ),
+        "second_order": Target(
+            lambda a: _second_order(a[0], a[1]), T(DSGE, scalar(1e-5, 1e-2)),
+            (second_order,), min_valid=0.1, max_examples=40,
+        ),
+        "simulate_pruned": Target(
+            lambda a: simulate_pruned(second_order(_dsge(a[0])), a[1], burn_in=a[2], rng=a[3]),
+            T(DSGE, ints(1, 12), ints(0, 5), rngs),
+            (simulate_pruned,), min_valid=0.1, max_examples=40,
+        ),
         "theoretical_moments": Target(
             lambda a: theoretical_moments(_dsge(a[0]), a[1]),
             T(DSGE, _lags),
@@ -508,6 +541,12 @@ PIPELINES.update(
         "aiyagari.equilibrium": Target(
             lambda a: aiyagari.equilibrium(**a[1]), model_call(only=("aiyagari",)),
             (aiyagari.equilibrium,), min_valid=0.05, max_examples=15,
+        ),
+        "aiyagari.transition": Target(
+            lambda a: aiyagari.transition(a[0], damping=a[1], max_iter=a[2], **a[3][1]),
+            T(st.one_of(st.lists(st.floats(0.9, 1.1), min_size=1, max_size=6), vec()), scalar(0.05, 1.0),
+              ints(1, 20), model_call(only=("aiyagari",))),
+            (aiyagari.transition,), min_valid=0.02, max_examples=15,
         ),
         "huggett.equilibrium": Target(
             lambda a: huggett.equilibrium(**a[1]), model_call(only=("huggett",)),
