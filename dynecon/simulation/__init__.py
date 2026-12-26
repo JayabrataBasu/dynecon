@@ -12,18 +12,22 @@ from dynecon.simulation.distribution import (
     stationary_distribution_young,
 )
 from dynecon.simulation.irf import simulate_irf
+from dynecon.simulation.mpc import average_mpc, hand_to_mouth_share, mpc
 from dynecon.simulation.result import SimulationResult
 from dynecon.simulation.simulate import simulate
 
 __all__ = [
     "SimulationResult",
     "aggregate",
+    "average_mpc",
     "build_transition_matrix",
     "cdf",
     "gini",
+    "hand_to_mouth_share",
     "iterate_distribution",
     "lorenz_curve",
     "marginal_distribution",
+    "mpc",
     "quantile",
     "simulate",
     "simulate_irf",

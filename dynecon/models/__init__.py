@@ -4,6 +4,7 @@ from dynecon.models import (  # noqa: F401
     aiyagari,
     brock_mirman,
     consumption_savings,
+    household_types,
     huggett,
     lucas_tree,
     mccall,

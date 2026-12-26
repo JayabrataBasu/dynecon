@@ -55,6 +55,13 @@ META: dict[str, dict[str, str]] = {
         "test": "Market clearing, $r^*$ decreasing in income risk, warm starts save iterations.",
         "example": "eq = aiyagari.equilibrium(sigma=2.0, rho=0.9, sigma_e=0.2)",
     },
+    "household_types": {
+        "equations": "Household as consumption-savings with log utility; $\\ln z$ is an AR(1) plus an i.i.d. shock, each arriving with a fixed probability; a share $1-s$ dies each quarter and is replaced by newborns with $a=0$. Types differ in $\\beta$ or $r$.",
+        "method": "EGM per type + histogram with death; Brent on the discount factor for a wealth target, or on the interest rate for market clearing.",
+        "benchmark": "Kaplan and Violante (2022), one-asset wealth distributions and MPCs.",
+        "test": "Paper's calibrated $\\beta$, median wealth and wealth shares for the baseline and for types that differ in patience or returns; income moments; wealth accounting.",
+        "example": "pop = household_types.solve_population([{'beta': 0.985}, {'beta': 0.995}])",
+    },
     "huggett": {
         "equations": "Bonds in zero net supply; borrowing limit $-\\phi$.",
         "method": "EGM + Young distribution + Brent on the bond market.",
@@ -126,7 +133,7 @@ Structural options (not parameters): {opts}.
 ```python
 import dynecon as ek
 from dynecon import models
-{("from dynecon.models import " + name) if name in ("aiyagari", "huggett", "mccall") else ""}
+{("from dynecon.models import " + name) if name in ("aiyagari", "household_types", "huggett", "mccall") else ""}
 {meta["example"]}
 ```
 

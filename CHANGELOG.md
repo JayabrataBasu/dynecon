@@ -5,6 +5,17 @@ All notable changes are recorded here ([Keep a Changelog](https://keepachangelog
 
 ## [Unreleased]
 
+### Added
+
+- Built-in model `household_types`: populations whose permanent types differ in patience or returns, with
+  finite lives and a quarterly income process; `solve_population` and `calibrate_population` (discount
+  factor for a wealth target); `equilibrium_population` finds the interest rate that clears the capital
+  market. Reproduces the one-asset results of Kaplan and Violante (2022), except the
+  top 10% wealth share of the baseline (52.5% against 46.6%).
+- Tutorial 11, "Who spends a windfall?".
+- `simulation.mpc`, `average_mpc` and `hand_to_mouth_share`: marginal propensities to consume out of a
+  windfall, on impact or within several periods, and the share of hand-to-mouth households.
+
 ## [0.4.0] - 2026-12-26
 
 Headline: the library can now follow an economy over time, not only compare steady states.

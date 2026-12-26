@@ -121,3 +121,12 @@ LinearDynareModel  # user-facing entry point or utility; exercised by tests (and
 evaluate_assignments  # user-facing entry point or utility; exercised by tests (and QuantEcon cross-checks where applicable), not by other library modules
 parse_linear_model  # user-facing entry point or utility; exercised by tests (and QuantEcon cross-checks where applicable), not by other library modules
 loglik_and_grad  # user-facing entry point; exercised by tests (finite-difference check) and the Smets-Wouters scripts, not by other library modules
+mpc  # user-facing entry point; exercised by tests/simulation/test_mpc.py, not by other library modules
+average_mpc  # user-facing entry point; exercised by tests/simulation/test_mpc.py, not by other library modules
+hand_to_mouth_share  # user-facing entry point; exercised by tests/simulation/test_mpc.py, not by other library modules
+Population  # user-facing entry point or its result; exercised by tests/models/test_household_types.py
+calibrate_population  # user-facing entry point or its result; exercised by tests/models/test_household_types.py
+solve_population  # user-facing entry point or its result; exercised by tests/models/test_household_types.py
+income_process  # user-facing entry point; exercised by tests/models/test_household_types.py
+stationary_distribution_with_death  # user-facing entry point; exercised by tests/models/test_household_types.py
+equilibrium_population  # user-facing entry point; exercised by tests/models/test_household_types.py

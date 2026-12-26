@@ -56,6 +56,7 @@ from dynecon.models import (
     aiyagari,
     brock_mirman,
     consumption_savings,
+    household_types,
     huggett,
     lucas_tree,
     mccall,
@@ -69,6 +70,7 @@ from dynecon.models._equilibrium_helpers import asset_upper_bound
 from dynecon.numerics._dispatch import resolve_backend
 from dynecon.simulation import simulate, simulate_irf, stationary_distribution_young
 from dynecon.simulation.distribution import aggregate, build_transition_matrix, iterate_distribution
+from dynecon.simulation.mpc import average_mpc, hand_to_mouth_share, mpc
 from dynecon.solvers.batch import solve_many
 from dynecon.solvers.diagnostics import euler_error_grid, euler_errors
 from dynecon.solvers.dp.vfi import build_payoff_tensor, solve_vfi
@@ -109,7 +111,7 @@ EXEMPT_PIPELINES: dict[str, str] = {
 }
 
 # ---- registered models with garbage parameters --------------------------------------------------
-_SIZE_KEYS = ("n_a", "n_z", "n_k", "n_w")
+_SIZE_KEYS = ("n_a", "n_z", "n_k", "n_w", "n_persistent", "n_transitory")
 
 
 def _model_table() -> dict[str, dict[str, float]]:
@@ -181,7 +183,7 @@ def _solve_model(a: tuple[str, dict[str, Any]]) -> Any:
 
 
 BUILDERS = (
-    aiyagari.build, brock_mirman.build, consumption_savings.build, huggett.build, lucas_tree.build,
+    aiyagari.build, brock_mirman.build, consumption_savings.build, household_types.build, huggett.build, lucas_tree.build,
     mccall.build, nk3.build, olg2.build, rbc.build, search.build,
 )  # fmt: skip
 
@@ -211,6 +213,49 @@ PIPELINES: dict[str, Target] = {
         max_examples=60,
     ),
 }
+
+# ---- populations of household types -------------------------------------------------------------
+_TINY = {"n_a": 12, "n_persistent": 2, "n_transitory": 1}
+_betas = mostly(st.lists(st.floats(0.9, 0.98), min_size=1, max_size=3), vec())
+_shares = mostly(st.none(), vec())
+
+
+def _population(pop: Any) -> Any:
+    return pop.wealth_mass, pop.mean_wealth, pop.median_wealth
+
+
+PIPELINES.update(
+    {
+        "income_process": Target(
+            lambda a: (lambda s: (s.values, s.P))(household_types.income_process(*a)),
+            T(scalar(0.0, 0.99), scalar(0.01, 1.0), scalar(0.05, 1.0), scalar(0.01, 1.0),
+              scalar(0.05, 1.0), ints(2, 6), mostly(st.sampled_from([1, 3, 5]), ints(1, 6))),
+            (household_types.income_process,), min_valid=0.1, max_examples=80,
+        ),
+        "solve_population": Target(
+            lambda a: _population(
+                household_types.solve_population([{"beta": b} for b in a[0]], a[1], survival=a[2], **_TINY)
+            ),
+            T(_betas, _shares, scalar(0.9, 1.0)),
+            (household_types.solve_population, household_types.stationary_distribution_with_death),
+            min_valid=0.1, max_examples=40,
+        ),
+        "equilibrium_population": Target(
+            lambda a: _population(
+                household_types.equilibrium_population([{"beta": b} for b in a[0]], a[1], alpha=a[2], delta=a[3], **_TINY)[1]
+            ),
+            T(_betas, _shares, scalar(0.2, 0.5), scalar(0.01, 0.1)),
+            (household_types.equilibrium_population,), min_valid=0.05, max_examples=20,
+        ),
+        "calibrate_population": Target(
+            lambda a: _population(
+                household_types.calibrate_population(lambda b: [{"beta": b}], (a[0], a[1]), a[2], **_TINY)[1]
+            ),
+            T(scalar(0.8, 0.9), scalar(0.97, 0.99), scalar(0.5, 2.0)),
+            (household_types.calibrate_population,), min_valid=0.05, max_examples=20,
+        ),
+    }
+)  # fmt: skip
 
 # ---- closed forms and scalar helpers -----------------------------------------------------------
 _a, _b = scalar(0.05, 0.95), scalar(0.5, 0.999)
@@ -387,6 +432,29 @@ PIPELINES.update(
             (iterate_distribution,),
             min_valid=0.1,
             max_examples=80,
+        ),
+        "mpc": Target(
+            lambda a: mpc(_household(a[0]), a[1]),
+            T(HOUSEHOLD, scalar(-1.0, 5.0)),
+            (mpc,),
+            min_valid=0.1,
+            max_examples=60,
+        ),
+        "average_mpc": Target(
+            lambda a: average_mpc(
+                _household(a[0]), _mass(_household(a[0]), a[1]), a[2], a[3], a[4]
+            ),
+            T(HOUSEHOLD, _iter_modes, scalar(-0.5, 5.0), ints(1, 5), scalar(0.5, 1.0)),
+            (average_mpc,),
+            min_valid=0.1,
+            max_examples=80,
+        ),
+        "hand_to_mouth_share": Target(
+            lambda a: hand_to_mouth_share(_household(a[0]), _mass(_household(a[0]), a[1]), a[2]),
+            T(HOUSEHOLD, _iter_modes, scalar(0.01, 1.0)),
+            (hand_to_mouth_share,),
+            min_valid=0.1,
+            max_examples=60,
         ),
         "build_transition_matrix": Target(
             lambda a: build_transition_matrix(_household(a[0])),

@@ -36,6 +36,15 @@ Mass outside the grid is clamped; check the mass at the top node when choosing `
 histogram or on any weighted sample. Wealth with a negative borrowing limit must be shifted
 before computing Lorenz/Gini.
 
+## Marginal propensities to consume
+
+`mpc(sol, windfall)` is the share of an unexpected windfall spent at once, for every (asset, shock)
+state; `average_mpc(sol, mu, windfall, horizon=4)` is the population average within four periods (the
+annual MPC of a quarterly model). The windfall is cash today, in the model's units, and may be a loss.
+`hand_to_mouth_share(sol, mu, income_fraction)` counts households whose wealth is below that fraction
+of the period's income: 1/6 in a quarterly model, 1/24 in an annual one, for the usual half of monthly
+income. Use EGM solutions: VFI restricts savings to grid nodes, which makes small-windfall MPCs erratic.
+
 ## Impulse responses
 
 `simulate_irf(sol, shock_steps=1, ...)` computes generalised IRFs by paired simulations with

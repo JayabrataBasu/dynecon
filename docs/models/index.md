@@ -6,6 +6,7 @@
 aiyagari
 brock_mirman
 consumption_savings
+household_types
 huggett
 lucas_tree
 mccall

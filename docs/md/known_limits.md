@@ -16,6 +16,10 @@ Honest list of what Dynecon v1 does not do or does only approximately.
 - **Limited dynamics.** Transition paths (`aiyagari.transition`) cover TFP shocks and permanent
   parameter changes in the Aiyagari economy, with an unchanged income process. No other markets
   and no aggregate risk in heterogeneous-agent models.
+- **`household_types`** has permanent types only; `equilibrium_population` gives all of them the same
+  return. Its baseline puts 52.5% of wealth in
+  the top 10%, against 46.6% in Kaplan and Violante (2022); the difference is unexplained. Finer grids
+  do not close it, and the paper's variant with quarterly shock arrival is matched (52.3% against 52.6%).
 - **Policy values outside the asset grid are clamped** in simulation and histograms; check
   `mass_at_top` / `n_clamped` when choosing the grid.
 - **SMM** is derivative-free; with few simulated periods the objective is noisy even with common
