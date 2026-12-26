@@ -11,6 +11,11 @@ Headline: taxes, public debt and a choice of hours; who gains from a tax reform,
 
 ### Added
 
+- New model `entrepreneurs` (Boar and Midrigan 2023): business owners who can borrow only against their wealth, next
+  to corporations without that limit. `reform` replaces the income tax by flat taxes on labour income, capital income
+  and wealth and follows the economy through the transition. The paper's inequality and its ranking of the two taxes
+  are reproduced; the welfare gains are 1.6 points higher than published.
+- Tutorial 13, "Tax wealth or capital income?".
 - Households can choose their hours: two new fields of the `saving` problem, `net_wage` and `hours`, solved by EGM.
   VFI, `solve_many`, exact derivatives, spending responses and `cev` refuse such problems for now.
 - Built-in model `aiyagari_labour`: the Aiyagari economy with a choice of hours.

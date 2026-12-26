@@ -59,6 +59,7 @@ from dynecon.models import (
     brock_mirman,
     capital_tax,
     consumption_savings,
+    entrepreneurs,
     household_types,
     huggett,
     lucas_tree,
@@ -90,6 +91,11 @@ from dynecon.solvers.registry import resolve_config
 @cache
 def _tax_economy():
     return capital_tax.equilibrium(n_a=60)
+
+
+@cache
+def _owners_economy():
+    return entrepreneurs.equilibrium(n_a=20, n_labour=2, n_business=2)
 
 
 def _optional(module: str, name: str) -> Any:
@@ -645,6 +651,16 @@ PIPELINES.update(
         "capital_tax.reform": Target(
             lambda t: capital_tax.reform(_tax_economy(), t, n_periods=5, max_iter=5), scalar(-0.3, 0.6),
             (capital_tax.reform,), min_valid=0.0, max_examples=2,
+        ),
+        "entrepreneurs.equilibrium": Target(
+            lambda a: entrepreneurs.equilibrium(**{"n_a": 20, "n_labour": 2, "n_business": 2, a[0]: a[1]}),
+            T(st.sampled_from([*sorted(entrepreneurs.PARAMS), "tol", "bogus"]), scalar(-0.5, 1.5)),
+            (entrepreneurs.equilibrium,), min_valid=0.0, max_examples=10,
+        ),
+        "entrepreneurs.reform": Target(
+            lambda a: entrepreneurs.reform(_owners_economy(), tax_labour=a[0], tax_capital=a[1], tax_wealth=a[2], n_periods=5, max_iter=5),
+            T(scalar(-0.6, 1.0), scalar(-0.6, 1.0), scalar(-0.1, 0.2)),
+            (entrepreneurs.reform,), min_valid=0.0, max_examples=5,
         ),
         "aiyagari.excess_demand": Target(
             lambda a: aiyagari.excess_demand(np.resize(a[0], np.shape(a[2])), *a[1:5], SimpleNamespace(r=a[5], alpha=a[6], delta=a[7])),

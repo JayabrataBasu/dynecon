@@ -133,4 +133,6 @@ equilibrium_population  # user-facing entry point; exercised by tests/models/tes
 welfare_gain  # user-facing entry point; exercised by tests/models/test_public_debt.py
 reform  # user-facing entry point; exercised by tests/models/test_capital_tax.py
 distributional_gain  # part of a user-facing result; exercised by tests/models/test_capital_tax.py
+EntrepreneurReform  # result of entrepreneurs.reform; exercised by tests/models/test_entrepreneurs.py
+EntrepreneurEconomy  # result of entrepreneurs.equilibrium; exercised by tests/models/test_entrepreneurs.py
 TaxReform  # result of capital_tax.reform; exercised by tests/models/test_capital_tax.py

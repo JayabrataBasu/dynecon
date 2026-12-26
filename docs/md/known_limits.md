@@ -34,6 +34,13 @@ Honest list of what Dynecon v1 does not do or does only approximately.
   labour choice the average welfare change agrees (-3.08% against -3.04%), but the part due to total consumption is
   -0.67% against their -1.18%. The paper does not say how hours enter that part; none of the definitions tried gives
   their number. With a labour choice only their utility function is available (hours depend on the wage alone).
+- **`entrepreneurs`** matches the inequality moments of Boar and Midrigan (2023) and the paths in their Figure 1, but its
+  welfare gains are higher: 11.1% against 9.5% for the tax on capital income, 7.2% against 5.6% for the tax on wealth
+  (the difference between the two, 3.9 points, agrees). Finer grids give 11.0% to 11.2%, so this is not
+  numerical error. The transfers after the reform are also larger than theirs (32% of initial output against 30%). The paper does
+  not publish its grids or the level of the entry cost, which is set here so that corporations make 63% of sales.
+  The tax rates are the paper's; the library does not search for the best ones. The model has its own solver, so it
+  is not in `models.available()` and the general tools (estimation, `cev`, `simulate`) do not apply to it.
 - **Policy values outside the asset grid are clamped** in simulation and histograms; check
   `mass_at_top` / `n_clamped` when choosing the grid.
 - **SMM** is derivative-free; with few simulated periods the objective is noisy even with common

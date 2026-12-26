@@ -76,6 +76,13 @@ META: dict[str, dict[str, str]] = {
         "test": "Both steady states, welfare gains and support for abolishing the capital tax against the paper; goods market and government budget along the path.",
         "example": "x = capital_tax.reform(capital_tax.equilibrium(), 0.0); x.average_gain, x.in_favour",
     },
+    "entrepreneurs": {
+        "equations": "Owners produce $y=z^{1-\\eta}(k^\\alpha l^{1-\\alpha})^\\eta$ with $k\\le\\lambda a$; $u=\\ln c-h^{1+\\gamma}/(1+\\gamma)$; $(1+\\tau_s)c+a'=a+i-T(i)$, $i=ra+\\pi+Weh$. Corporations have no borrowing limit; entry pays $F\\nu^\\zeta$. $\\int a=K+B+Q$.",
+        "method": "Endogenous grid with a bracketed Newton step per state (hours and a tax on all income together); steady states by Broyden; transitions by the sequence-space Jacobian of the final steady state with Broyden updates.",
+        "benchmark": "Boar and Midrigan (2023), Tables 1 and 2 and Figure 1.",
+        "test": "Budgets, first-order conditions and the goods market; replacing a flat tax by itself changes nothing; inequality against the paper; ranking of the two taxes.",
+        "example": "x = entrepreneurs.reform(entrepreneurs.equilibrium(), tax_labour=0.532, tax_capital=0.656); x.average_gain",
+    },
     "household_types": {
         "equations": "Household as consumption-savings with log utility; $\\ln z$ is an AR(1) plus an i.i.d. shock, each arriving with a fixed probability; a share $1-s$ dies each quarter and is replaced by newborns with $a=0$. Types differ in $\\beta$ or $r$.",
         "method": "EGM per type + histogram with death; Brent on the discount factor for a wealth target, or on the interest rate for market clearing.",
@@ -118,7 +125,8 @@ META: dict[str, dict[str, str]] = {
 def main() -> int:
     out_dir = ROOT / "docs" / "models"
     out_dir.mkdir(parents=True, exist_ok=True)
-    names = models.available()
+    # entrepreneurs has its own solver and result, so it is not in the registry of builders
+    names = sorted([*models.available(), "entrepreneurs"])
     for name in names:
         mod = importlib.import_module(f"dynecon.models.{name}")
         meta = META[name]
@@ -154,7 +162,7 @@ Structural options (not parameters): {opts}.
 ```python
 import dynecon as ek
 from dynecon import models
-{("from dynecon.models import " + name) if name in ("aiyagari", "aiyagari_labour", "public_debt", "capital_tax", "household_types", "huggett", "mccall") else ""}
+{("from dynecon.models import " + name) if name in ("aiyagari", "aiyagari_labour", "public_debt", "capital_tax", "entrepreneurs", "household_types", "huggett", "mccall") else ""}
 {meta["example"]}
 ```
 

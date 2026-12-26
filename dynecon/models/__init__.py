@@ -6,6 +6,7 @@ from dynecon.models import (  # noqa: F401
     brock_mirman,
     capital_tax,
     consumption_savings,
+    entrepreneurs,
     household_types,
     huggett,
     lucas_tree,

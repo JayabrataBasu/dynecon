@@ -18,4 +18,5 @@ fails the build. They are stored as jupytext Markdown; `jupytext --to ipynb file
 10_exact_gradient_smm
 11_who_spends_a_windfall
 12_should_capital_be_taxed
+13_tax_wealth_or_capital_income
 ```
