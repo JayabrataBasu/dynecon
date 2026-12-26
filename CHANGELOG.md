@@ -5,9 +5,9 @@ All notable changes are recorded here ([Keep a Changelog](https://keepachangelog
 
 ## [Unreleased]
 
-## [0.6.0] - 2026-12-26
+## [0.7.0] - 2026-12-26
 
-Headline: taxes, public debt and a choice of hours; who gains from a tax reform, with the way there counted.
+Headline: business owners who can borrow only against their wealth, and whether to tax wealth or capital income.
 
 ### Added
 
@@ -16,6 +16,13 @@ Headline: taxes, public debt and a choice of hours; who gains from a tax reform,
   and wealth and follows the economy through the transition. The paper's inequality and its ranking of the two taxes
   are reproduced; the welfare gains are 1.6 points higher than published.
 - Tutorial 13, "Tax wealth or capital income?".
+
+## [0.6.0] - 2026-12-26
+
+Headline: taxes, public debt and a choice of hours; who gains from a tax reform, with the way there counted.
+
+### Added
+
 - Households can choose their hours: two new fields of the `saving` problem, `net_wage` and `hours`, solved by EGM.
   VFI, `solve_many`, exact derivatives, spending responses and `cev` refuse such problems for now.
 - Built-in model `aiyagari_labour`: the Aiyagari economy with a choice of hours.

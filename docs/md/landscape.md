@@ -9,7 +9,7 @@ is absent. Re-check before quoting publicly.
 
 | Package | Latest (PyPI) | Python | Licence | Compute stack | What it is (per its README/PyPI) |
 |---|---|---|---|---|---|
-| **Dynecon** | 0.6.0 (2026-12-26) | >=3.11 | BSD-3 | NumPy/SciPy, optional Numba, optional JAX | Model DSL; VFI/EGM household solvers; stationary equilibrium and transition paths; permanent household types; choice of hours; tax reforms with their transition; first- and second-order perturbation; simulation; SMM, MLE, Kalman, MCMC |
+| **Dynecon** | 0.7.0 (2026-12-26) | >=3.11 | BSD-3 | NumPy/SciPy, optional Numba, optional JAX | Model DSL; VFI/EGM household solvers; stationary equilibrium and transition paths; permanent household types; choice of hours; tax reforms with their transition; entrepreneurs with borrowing limits; first- and second-order perturbation; simulation; SMM, MLE, Kalman, MCMC |
 | **QuantEcon.py** | 0.13.1 (2026-10-17) | >=3.12 | BSD (not in metadata) | Numba, NumPy, SciPy | Toolbox of algorithms and lecture code (DiscreteDP, Kalman, LQ, Markov tools). No household/Aiyagari class (checked in 0.13.1) |
 | **Econ-ARK / HARK** | 0.17.2 (2026-05-01) | >=3.10 | Apache-2.0 | Numba, NumPy, pandas | Toolkit for heterogeneous-agent structural models, simulation-based aggregates. README calls itself beta and "not extensively tested" |
 | **Sequence-Space Jacobian** | 1.0.0 (2022-01-10, only PyPI release) | >=3.7 | MIT | Numba, NumPy, SciPy (no JAX stated) | HetBlocks/DAG models, linearized and nonlinear IRFs, SSJ method; a Krusell-Smith notebook computes a log-likelihood |
