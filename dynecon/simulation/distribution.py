@@ -77,8 +77,18 @@ def bracket(a: Array, a_next: Array) -> tuple[npt.NDArray[np.int64], Array, int]
     return k, np.clip(w, 0.0, 1.0), clamped
 
 
+def survival_rate(solution: Solution) -> float:
+    """Chance to live another period: 1 unless the model names a ``survival`` parameter."""
+    model = solution.model
+    assert model is not None and isinstance(model.problem, SavingProblem)
+    name = model.problem.survival
+    return 1.0 if name is None else float(model.parameters.values[name])
+
+
 def build_transition_matrix(solution: Solution) -> sparse.csr_matrix:
     """Row-stochastic sparse transition matrix over flattened ``(asset, shock)`` states.
+
+    It describes a household that lives on; deaths are not part of it.
 
     This is the NumPy/SciPy reference for the matrix-free histogram step.
     """
@@ -121,7 +131,10 @@ def lottery_step(mu: Array, a: Array, a_next: Array, P: Array, lottery: Any) -> 
 def iterate_distribution(
     mu: Array, solution: Solution, n: int = 1, backend: str | None = None
 ) -> Array:
-    """Apply the policy-induced transition ``n`` times to the mass ``mu`` (``(n_a, n_z)``)."""
+    """Apply the policy-induced transition ``n`` times to the mass ``mu`` (``(n_a, n_z)``).
+
+    It follows households that live on; deaths and births are not part of it.
+    """
     _, _, P = _parts(solution)
     k, w, _ = lottery_weights(solution)
     _, lottery = resolve_backend("distribution_lottery", backend=backend)
@@ -144,22 +157,27 @@ def stationary_distribution_young(
     Iterates the histogram step on :func:`dynecon.numerics.fixed_point`; when the iteration has
     not reached ``tol`` within ``max_iter`` steps (slowly mixing wealth distributions near
     ``beta (1 + r) = 1``) it falls back to a sparse direct solve of ``mu = T' mu``.
+    If the model names a ``survival`` parameter, newborns with the lowest assets replace the dead.
     """
     _, a_next, P = _parts(solution)
     k, w, _ = lottery_weights(solution)
     _, lottery = resolve_backend("distribution_lottery", backend=backend)
     pi = stationary_distribution(P) if P.shape[0] > 1 else np.ones(1)
     mu0 = np.outer(np.full(a_next.shape[0], 1.0 / a_next.shape[0]), pi)
+    alive = survival_rate(solution)
+    newborn = np.zeros_like(mu0)
+    newborn[0] = (1.0 - alive) * pi
 
     def step(mu: Array) -> Array:
-        return np.asarray(lottery(mu, k, w), dtype=np.float64) @ P
+        return alive * (np.asarray(lottery(mu, k, w), dtype=np.float64) @ P) + newborn
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", ConvergenceWarning)
         res = fixed_point(step, mu0, tol=tol, max_iter=max_iter, norm="l1", name="young")
     mu = res.x
     if not res.converged:
-        mu = _direct_stationary(build_transition_matrix(solution)).reshape(mu0.shape)
+        T = build_transition_matrix(solution)
+        mu = _direct_stationary(T, alive, newborn.ravel()).reshape(mu0.shape)
     mu = np.asarray(mu / np.sum(mu), dtype=np.float64)
     if (top := float(mu[-1].sum())) > TOP_MASS_WARN:
         warnings.warn(
@@ -171,15 +189,15 @@ def stationary_distribution_young(
     return mu
 
 
-def _direct_stationary(T: sparse.csr_matrix) -> Array:
-    """Solve ``mu = T' mu`` with ``sum(mu) = 1`` by a sparse LU factorisation."""
+def _direct_stationary(T: sparse.csr_matrix, alive: float, newborn: Array) -> Array:
+    """Solve ``mu = alive T' mu + newborn``, ``sum(mu) = 1``, by a sparse LU factorisation."""
     from scipy import sparse
     from scipy.sparse.linalg import spsolve
 
     n = T.shape[0]
-    lhs = (sparse.identity(n, format="csr") - T.T).tolil()
+    lhs = (sparse.identity(n, format="csr") - alive * T.T).tolil()
     lhs[n - 1, :] = np.ones(n)
-    rhs = np.zeros(n)
+    rhs = newborn.copy()
     rhs[n - 1] = 1.0
     mu = np.asarray(spsolve(lhs.tocsc(), rhs), dtype=np.float64)
     mu = np.clip(mu, 0.0, None)

@@ -19,6 +19,7 @@ from dynecon.model.problems import SavingProblem
 from dynecon.numerics._dispatch import resolve_backend
 from dynecon.numerics._registry import register
 from dynecon.numerics.markov import markov_paths, stationary_distribution
+from dynecon.simulation.distribution import survival_rate
 from dynecon.simulation.kernels import simulate_saving_numba, simulate_saving_numpy
 from dynecon.simulation.result import SimulationResult
 from dynecon.utils.jit import NUMBA_AVAILABLE
@@ -88,6 +89,11 @@ def simulate(
             store=store,
         )
     model, prob = _saving_parts(solution)
+    if survival_rate(solution) < 1.0:
+        raise ValidationError(
+            "simulate cannot replace households that die; use stationary_distribution_young for "
+            "the cross-section"
+        )
     n_periods = check_int(n_periods, "n_periods")
     n_agents = check_int(n_agents, "n_agents")
     burn_in = check_int(burn_in, "burn_in", 0)

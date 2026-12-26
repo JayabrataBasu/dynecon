@@ -70,6 +70,11 @@ def _check_saving_references(
         errors.append(f"saving.discount: no parameter named {sp.discount!r}")
     elif not 0.0 < params[sp.discount].value < 1.0:
         errors.append(f"saving.discount: parameter {sp.discount!r} must lie in (0, 1)")
+    if sp.survival is not None:
+        if sp.survival not in params:
+            errors.append(f"saving.survival: no parameter named {sp.survival!r}")
+        elif not 0.0 < params[sp.survival].value <= 1.0:
+            errors.append(f"saving.survival: parameter {sp.survival!r} must lie in (0, 1]")
 
 
 def _check_saving_callables(
@@ -90,6 +95,8 @@ def _check_saving_callables(
         mr_fn = sp.marginal_return
         mr = _call(errors, "marginal_return", lambda: mr_fn(A, Z, p))
         _check_shape(errors, "marginal_return", mr, shape)
+        if not errors and mr is not None:
+            _check_marginal_return(errors, sp, p, a, z, np.broadcast_to(mr, shape))
     c = np.linspace(0.5, 1.5, 5)
     u = _call(errors, "utility", lambda: sp.utility(c, p))
     if u is not None and u.shape != c.shape:
@@ -113,6 +120,29 @@ def _check_saving_callables(
         errors.append(
             "saving: EGM needs marginal_utility, inverse_marginal_utility and marginal_return "
             f"together; missing {partial}"
+        )
+
+
+def _check_marginal_return(
+    errors: list[str], sp: SavingProblem, p: ParamView, a: np.ndarray, z: np.ndarray, mr: np.ndarray
+) -> None:
+    """``marginal_return`` must be the slope of ``resources``; EGM is silently wrong otherwise."""
+    h = 1e-5 * np.diff(a)[:, None]  # forward, so that the grid's lower bound is never crossed
+    try:
+        up, at = (
+            np.broadcast_to(
+                np.asarray(sp.resources(x, z[None, :], p), dtype=np.float64), (a.size - 1, z.size)
+            )
+            for x in (a[:-1, None] + h, a[:-1, None])
+        )
+    except Exception:  # noqa: BLE001 - defined on the grid only: nothing to compare with
+        return
+    noise = 1e-13 * np.maximum(np.abs(up), np.abs(at)) / h
+    wrong = np.abs((up - at) / h - mr[:-1]) > 1e-3 * (1.0 + np.abs(mr[:-1])) + noise
+    if np.mean(wrong) > 0.1:  # a kink (a tax bracket, a borrowing limit) touches a few nodes only
+        errors.append(
+            "marginal_return: differs from the slope of resources at "
+            f"{np.mean(wrong):.0%} of states"
         )
 
 

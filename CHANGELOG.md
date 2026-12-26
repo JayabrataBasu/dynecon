@@ -19,6 +19,16 @@ Headline: households can now differ permanently, and the library measures who sp
 - Tutorial 11, "Who spends a windfall?".
 - `simulation.mpc`, `average_mpc` and `hand_to_mouth_share`: marginal propensities to consume out of a
   windfall, on impact or within several periods, and the share of hand-to-mouth households.
+- `saving` problems can name a `survival` parameter: households die and are replaced by newborns without wealth.
+  Cross-sections, policy experiments, `average_mpc` and exact derivatives (`smm_exact`) take it into account;
+  `simulate` refuses.
+
+### Fixed
+
+- `smm` reported standard errors of zero, and a perfect fit, for moments that do not depend on the simulation
+  seed when `omega` was not given. It now asks for `omega`.
+- Models whose `marginal_return` is not the slope of `resources` are now rejected when compiled. They were solved
+  without a warning, to a wrong answer.
 
 ## [0.4.0] - 2026-12-26
 

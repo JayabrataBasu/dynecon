@@ -171,7 +171,13 @@ def smm(  # noqa: C901 - sequential two-step estimation with inference; steps ar
                 reps.append(m)
         if len(reps) < max(5, p + 1):
             raise ConvergenceError("too few successful simulations to estimate Omega")
-        return np.atleast_2d(np.cov(np.array(reps).T)) * (n_obs * n_sim)
+        om = np.atleast_2d(np.cov(np.array(reps).T)) * (n_obs * n_sim)
+        if np.any(np.diag(om) <= 1e-20 * (1.0 + np.mean(reps, axis=0) ** 2)):
+            raise ValidationError(
+                "a moment does not vary with the simulation seed, so its sampling error cannot be "
+                "estimated by simulation: pass omega, the covariance matrix of the data moments"
+            )
+        return om
 
     theta1 = ps.from_unconstrained(res.x, names)
     om = omega if omega is not None else None

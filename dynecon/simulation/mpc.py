@@ -25,6 +25,7 @@ from dynecon.simulation.distribution import (
     aggregate,
     iterate_distribution,
     lottery_step,
+    survival_rate,
 )
 from dynecon.solvers.egm import egm_step
 from dynecon.utils.validation import check_array, check_finite, check_int
@@ -120,7 +121,7 @@ def mpc(solution: Solution, windfall: float) -> Array:
 
 
 def average_mpc(
-    solution: Solution, mu: Array, windfall: float, horizon: int = 1, survival: float = 1.0
+    solution: Solution, mu: Array, windfall: float, horizon: int = 1, survival: float | None = None
 ) -> float:
     """Population-average share of ``windfall`` spent within ``horizon`` periods.
 
@@ -129,7 +130,8 @@ def average_mpc(
     consumption between the population with and without the windfall. ``mu`` is the mass over
     (asset, shock) states when the windfall arrives and is normalised to sum to one.
 
-    ``survival`` is the probability of living from one period to the next. A recipient who dies
+    ``survival`` is the probability of living from one period to the next (default: the model's own,
+    or 1 if it has none). A recipient who dies
     spends nothing more, and whoever replaces them starts with the same assets with or without
     the windfall, so period ``t`` counts with weight ``survival**t``. The solution's discount
     factor must already include mortality; it is not adjusted here.
@@ -140,7 +142,7 @@ def average_mpc(
     spending; a ``GridWarning`` is raised when more than 1% of households are affected.
     """
     n = check_int(horizon, "horizon", 1, 10**6)
-    s = check_finite(survival, "survival")
+    s = survival_rate(solution) if survival is None else check_finite(survival, "survival")
     if not 0.0 < s <= 1.0:
         raise ValidationError(f"survival must lie in (0, 1], got {s}")
     m, c, c_x, x = _with_and_without(solution, windfall)

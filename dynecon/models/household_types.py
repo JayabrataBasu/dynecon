@@ -34,16 +34,12 @@ from dynecon.model import Control, MarkovShock, Model, Param, State
 from dynecon.models._equilibrium_helpers import open_unit
 from dynecon.models.registry import register, split_overrides
 from dynecon.models.utility import crra, crra_marginal, crra_marginal_inverse
-from dynecon.numerics._dispatch import resolve_backend
 from dynecon.numerics.discretization import rouwenhorst
-from dynecon.numerics.fixedpoint import fixed_point
 from dynecon.numerics.integration import gauss_hermite_normal
 from dynecon.numerics.markov import stationary_distribution
 from dynecon.simulation.distribution import (
-    TOP_MASS_WARN,
     aggregate,
     lorenz_curve,
-    lottery_step,
     marginal_distribution,
     quantile,
     stationary_distribution_young,
@@ -177,6 +173,7 @@ def build(**overrides: Any) -> Model:
         inverse_marginal_utility=lambda x, p: crra_marginal_inverse(x, p.sigma),
         resources=lambda a, z, p: (1.0 + p.r) * a + z,
         marginal_return=lambda a, z, p: 1.0 + p.r,
+        survival="survival",
     )
     return m
 
@@ -189,29 +186,7 @@ def stationary_distribution_with_death(solution: Solution) -> Array:
     """
     if solution.model is None or solution.model.name != "household_types":
         raise ValidationError("solution must solve a household_types model")
-    s = solution.params["survival"]
-    if s == 1.0:
-        return stationary_distribution_young(solution)
-    a, a_next = solution.grids["assets"], solution.policy["assets_next"]
-    P = solution.model.shock_process("income").P
-    _, lottery = resolve_backend("distribution_lottery", backend=None)
-    newborn = np.zeros_like(a_next)
-    newborn[0] = stationary_distribution(P)
-
-    def step(mu: Array) -> Array:
-        out: Array = s * lottery_step(mu, a, a_next, P, lottery) + (1.0 - s) * newborn
-        return out
-
-    mu = fixed_point(
-        step, newborn, tol=1e-11, max_iter=20_000, anderson=5, norm="l1", name="death"
-    ).x
-    if (top := float(mu[-1].sum())) > TOP_MASS_WARN:
-        warnings.warn(
-            f"{top:.1%} of the stationary mass sits on the top asset-grid node: raise a_max",
-            GridWarning,
-            stacklevel=2,
-        )
-    return mu
+    return stationary_distribution_young(solution)
 
 
 @dataclass(frozen=True)

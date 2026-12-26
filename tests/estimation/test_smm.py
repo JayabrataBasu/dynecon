@@ -158,7 +158,7 @@ def test_failed_evaluations_are_penalised_and_counted() -> None:
             raise ValueError("solver failed")
         return np.array([m.p.x])
 
-    res = smm(model, ["x"], [2.0], fn, n_obs=100, n_sim=1.0, omega_reps=6)
+    res = smm(model, ["x"], [2.0], fn, n_obs=100, n_sim=1.0, omega=np.eye(1))
     assert abs(res.params["x"] - 2.0) < 1e-3
     assert res.diagnostics["failed_evals"] >= 0
 

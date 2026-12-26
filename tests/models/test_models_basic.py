@@ -120,7 +120,7 @@ def test_all_models_smoke() -> None:
         "aiyagari": dict(r=0.03, n_a=60, n_z=3),
         "huggett": dict(r=0.02, n_a=60, n_z=3),
         "consumption_savings": dict(n_a=60, n_z=3),
-        "household_types": dict(n_a=60, n_persistent=3, n_transitory=3),
+        "household_types": dict(n_a=60, n_persistent=3, n_transitory=3, survival=1.0),
     }
     for name in models.available():
         sol = ek.solve(models.load(name, **quick.get(name, {})).compile())

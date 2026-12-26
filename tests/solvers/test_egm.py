@@ -88,7 +88,7 @@ def test_nonmonotone_resources_rejected() -> None:
         utility=p.utility,
         marginal_utility=p.marginal_utility,
         inverse_marginal_utility=p.inverse_marginal_utility,
-        marginal_return=p.marginal_return,
+        marginal_return=lambda a, z, q: -2.0 * (a - 5.0),
         resources=lambda a, z, q: z - (a - 5.0) ** 2,
     )
     with pytest.raises(ModelSpecificationError, match="increasing"):
@@ -126,7 +126,7 @@ def test_nonconcave_endogenous_grid_rejected() -> None:
         control="consumption",
         discount="beta",
         utility=p.utility,
-        resources=p.resources,
+        resources=lambda a, z, q: z + np.expm1(3.0 * a) / 3.0,
         marginal_utility=p.marginal_utility,
         inverse_marginal_utility=p.inverse_marginal_utility,
         marginal_return=lambda a, z, q: np.exp(3.0 * a),

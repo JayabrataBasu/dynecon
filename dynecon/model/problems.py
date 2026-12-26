@@ -26,7 +26,10 @@ class SavingProblem:
         resources(a, z, p)  marginal_return(a, z, p)
 
     ``resources`` is cash on hand as a function of *end-of-period* assets ``a`` and the
-    shock ``z``; ``discount`` names the discount-factor parameter.
+    shock ``z``; ``discount`` names the discount-factor parameter. ``survival`` names the parameter
+    holding the chance to live another period, if households can die: newborns replace the dead,
+    with the lowest assets on the grid and a draw from the stationary shock distribution. The
+    discount factor must already include it.
     """
 
     asset: str
@@ -38,6 +41,7 @@ class SavingProblem:
     marginal_utility: Fn | None = None
     inverse_marginal_utility: Fn | None = None
     marginal_return: Fn | None = None
+    survival: str | None = None
 
     @property
     def supports_egm(self) -> bool:

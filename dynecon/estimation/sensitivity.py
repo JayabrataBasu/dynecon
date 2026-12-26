@@ -161,12 +161,18 @@ def stationary_moments(  # noqa: C901 - one differentiation pipeline; steps are 
         return (C - _interp_columns(m_grid, xk, fk)).ravel()
 
     def dist_residual(mu: Any, C: Any, th: Any) -> Any:
-        _, _, _, P, m_grid, _ = primitives(th)
+        p, _, _, P, m_grid, _ = primitives(th)
         a_c = jnp.clip(m_grid - C, a[0], a[-1])
         w = jnp.clip((a[k + 1] - a_c) / (a[k + 1] - a[k]), 0.0, 1.0)
         mass = mu.reshape(shape)
         moved = jnp.zeros(shape).at[k, cols].add(w * mass).at[k + 1, cols].add((1.0 - w) * mass)
         r = mu - (moved @ P).ravel()
+        if prob.survival is not None:  # newborns with the lowest assets replace the dead
+            alive = getattr(p, prob.survival)
+            A_pi = (jnp.eye(n_z) - P.T).at[-1].set(1.0)
+            pi = jnp.linalg.solve(A_pi, jnp.zeros(n_z).at[-1].set(1.0))
+            born = jnp.zeros(shape).at[0].set((1.0 - alive) * pi)
+            r = mu - (alive * (moved @ P) + born).ravel()
         return r.at[-1].set(mu.sum() - 1.0)  # replace one redundant equation by sum(mu) = 1
 
     def moments(mu: Any, C: Any, th: Any) -> Any:

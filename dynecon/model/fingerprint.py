@@ -51,6 +51,8 @@ def fingerprint_model(
     if problem is not None:
         prob["kind"] = type(problem).__name__
         for key, val in sorted(vars(problem).items()):
+            if key == "survival" and val is None:
+                continue  # added in 0.5: models without it keep their fingerprint
             prob[key] = _callable_text(val) if callable(val) else val
     payload = {
         "name": name,
