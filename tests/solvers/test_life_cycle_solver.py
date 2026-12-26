@@ -127,6 +127,8 @@ def test_no_wish_for_heirs_is_the_plain_problem():
         {"income": [np.zeros((1, 1))] * 30},
         {"net_bequest": np.zeros(2001)},
         {"beta": -1.0},
+        {"resources_slope": np.full(2001, 2.06)},
+        {"risk_aversion": 300.0},
         {"bequest_weight": -1.0},
     ],
 )

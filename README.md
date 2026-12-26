@@ -8,9 +8,9 @@ A Python library for computational economics: specify, solve, simulate and estim
 economic models, with a NumPy reference implementation, optional Numba acceleration and an
 optional JAX backend for exact derivatives.
 
-> **Status: pre-1.0 (0.7.0).** Published on PyPI; the API may still change before 1.0.
-> New in 0.7.0: business owners with borrowing limits, and taxes on wealth against taxes on capital income
-> (Boar and Midrigan 2023). Python 3.11 or newer is required.
+> **Status: pre-1.0 (0.8.0).** Published on PyPI; the API may still change before 1.0.
+> New in 0.8.0: whole lives with bequests, and why the richest are so rich
+> (after Hubmer et al. 2026). Python 3.11 or newer is required.
 > Documentation: <https://dynecon.readthedocs.io>. Progress is tracked as a checklist
 > in [`docs/md/V1_PROGRESS.md`](docs/md/V1_PROGRESS.md); known limits are in
 > [`docs/md/known_limits.md`](docs/md/known_limits.md).

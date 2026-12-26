@@ -11,7 +11,7 @@ they disagree on how those people got there: by saving a high salary, or by inhe
 
 ## Calibration
 
-Source: Hubmer, Halvorsen, Salgado and Ozkan (2026), replication package doi:10.5281/zenodo.20752290 (CC BY 4.0); Norway, annual; average labour income per person is 1.
+Source: Hubmer, Halvorsen, Salgado and Ozkan (2026), replication package doi:10.5281/zenodo.20752290 (CC BY 4.0); Norway, annual; labour income per person averages 1 before transitory shocks and superstars.
 
 | parameter | default | bounds | description |
 |---|---:|---|---|
@@ -23,7 +23,7 @@ Source: Hubmer, Halvorsen, Salgado and Ozkan (2026), replication package doi:10.
 | `bequest_shift` | 1 | (1e-06, 1000000.0) | Bequest that counts as a start |
 | `star_level` | 0 | (0.0, 10.0) | Log earnings of a superstar |
 | `star_exit` | 0.355579 | (0.001, 1.0) | Chance to stop being one |
-| `star_share` | 0 | (0.0, 0.05) | Share of workers who are superstars |
+| `star_share` | 0 | (0.0, 0.05) | Long-run share of superstars |
 | `type_persistence` | 0.24 | (0.0, 0.95) | Similarity of parent and child |
 | `ability_sd` | 0.319927 | (0.01, 1.5) | Spread of lifelong ability |
 | `tax_capital` | 0.28 | (0.0, 0.95) | Tax on capital income |
@@ -49,6 +49,6 @@ x = life_cycle.population(**CALIBRATIONS['superstar']); x.moments()
 
 ## Benchmark and test
 
-**Benchmark:** Hubmer, Halvorsen, Salgado and Ozkan (2026), Table II, columns Basic and Superstar.
+**Benchmark:** Hubmer, Halvorsen, Salgado and Ozkan (2026), Table II, panel A and the top-group split of panel B, columns Basic and Superstar.
 
 **What the test checks:** Closed form with bequests, brute force, infinite-horizon limit; people, bequests and budgets add up; wealth, top shares and the reasons for the top gap against the paper; endless fortunes refused. (see `tests/models/` and `tests/solvers/perturbation/`).

@@ -83,6 +83,8 @@ def _validated(p: LifeCycleProblem) -> tuple[Array, Array, Array, Array]:
         raise ValidationError("resources, net_bequest and their slopes need one value per asset")
     if np.any(dr <= 0.0) or np.any(slope <= 0.0) or np.any(keep < 0.0):
         raise ValidationError("slopes must be positive and net_bequest cannot be negative")
+    _check_slope(a, r, dr, "resources")
+    _check_slope(a, keep, slope, "net_bequest")
     _check_ages(p, float(r[0] - a[0]))
     check_finite(p.beta, "beta", positive=True)
     check_finite(p.risk_aversion, "risk_aversion", positive=True)
@@ -91,6 +93,14 @@ def _validated(p: LifeCycleProblem) -> tuple[Array, Array, Array, Array]:
     if p.bequest_weight > 0.0:
         check_finite(p.bequest_shift, "bequest_shift", positive=True)
     return a, r, keep, slope
+
+
+def _check_slope(a: Array, level: Array, slope: Array, name: str) -> None:
+    """Each step of ``level`` must lie between the slopes at its two ends (kinks may lie inside)."""
+    steps = np.diff(level) / np.diff(a)
+    low, high = np.minimum(slope[:-1], slope[1:]), np.maximum(slope[:-1], slope[1:])
+    if np.any(steps < 0.99 * low) or np.any(steps > 1.01 * high):
+        raise ValidationError(f"{name}_slope is not the slope of {name}")
 
 
 def _check_ages(p: LifeCycleProblem, spare: float) -> None:
@@ -151,7 +161,13 @@ def solve_life_cycle(problem: LifeCycleProblem) -> LifeCycleSolution:
             later += patience * (V @ P.T)
         if np.any(gain > 0.0):
             # cash on hand at which saving a[i] is exactly right
-            knots = gain ** (-1.0 / sigma) + a[:, None]
+            with np.errstate(divide="ignore", over="ignore"):
+                knots = gain ** (-1.0 / sigma) + a[:, None]
+            if not np.all(np.isfinite(knots)):
+                raise ValidationError(
+                    "marginal utility is too small to compute at the top of the asset grid: use "
+                    "lower risk aversion or a shorter grid"
+                )
             if np.any(np.diff(knots, axis=0) <= 0.0):
                 raise ValidationError(
                     "the gain from saving must fall with assets: check that taxes do not become "

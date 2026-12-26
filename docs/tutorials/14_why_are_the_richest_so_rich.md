@@ -31,9 +31,8 @@ for name, people in theories.items():
 This tutorial uses coarse grids to run quickly; leave those options out for real work.
 
 - *basic*: ordinary earnings, and bequests only by accident.
-- *superstar*: about one worker in 2,300 earns an enormous salary for a few years.
+- *superstar*: about one worker in 2,500 earns an enormous salary for a few years.
 - *stochastic_beta*: some families are much more patient than others.
-- *warm_glow*: people like to leave wealth behind, the rich more so than the poor.
 
 ## Follow the winners back
 
@@ -46,7 +45,7 @@ for name, people in theories.items():
           "   (in average yearly labour incomes)")
 ```
 
-Superstars start with little and get rich by themselves. In the other two theories the rich were born rich.
+Superstars start with little and get rich by themselves. Among patient families the rich were born rich.
 
 ## Split the gap
 
@@ -60,15 +59,16 @@ for name, people in theories.items():
 ```
 
 In the Norwegian data the answer is a mix: 33 per cent inheritance, 3 per cent labour income, 25 per cent returns and
-39 per cent saving. None of these theories gives that. All of them pay everyone the same return, so returns explain
+39 per cent saving. None of these theories gives that. All three pay everyone the same return, so returns explain
 nothing here. That is the paper's point: matching how much the rich own is not enough to know why.
 
 ## How far to trust this
 
-With the default grids the *basic* and *superstar* columns of the paper's Table II are reproduced once we copy a slip in
-its program: the pension formula does not stop at the right income group. With the pensions the paper describes, wealth
-is 5.3 to 5.5 years of income, not 6.4. Its warm-glow parameters are refused, because the largest fortunes then grow
-without end; ours are different. See the known limits for details.
+With the default grids the library gives 6.4 to 6.5 years of income as total wealth for *basic* and *superstar*, as in the
+paper's Table II, and the same top shares to within about half a point. The split of the gap is close for *superstar* and
+rougher for *basic*. For *stochastic_beta* the top share is about 12 per cent, above the paper's 9.3. The paper also
+studies a wish to leave wealth behind; with its parameters the largest fortunes grow without end, and `population`
+refuses them. The known limits page has the details.
 
 ```{code-cell} ipython3
 assert theories["superstar"].moments()["top_wealth_share"] > 0.08 > theories["basic"].moments()["top_wealth_share"]

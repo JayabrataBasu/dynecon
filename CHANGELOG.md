@@ -5,6 +5,8 @@ All notable changes are recorded here ([Keep a Changelog](https://keepachangelog
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-26
+
 Headline: whole lives, bequests, and why the richest are so rich.
 
 ### Added
@@ -13,8 +15,9 @@ Headline: whole lives, bequests, and why the richest are so rich.
   taxed bequests and wealth in the utility function. You supply the arrays; no particular model is assumed.
 - New model `life_cycle` (Hubmer, Halvorsen, Salgado and Ozkan 2026): earnings, pensions, death and inheritance in
   Norway, with superstars, patient families or a wish to leave wealth. `history` follows any wealth group
-  back to age 24, and `wealth_gap` splits its lead into inheritance, labour income, returns and saving. The Basic and
-  Superstar columns of the paper's Table II are reproduced; parameters with which fortunes grow without end are refused.
+  back to age 24, and `wealth_gap` splits its lead into inheritance, labour income, returns and saving. For the
+  Basic and Superstar models, panel A of the paper's Table II is reproduced; the split for the top 0.1% is within 2 points
+  for Superstar and 9 for Basic. Parameters with which fortunes grow without end are refused.
 - Tutorial 14, "Why are the richest so rich?".
 
 ## [0.7.0] - 2026-12-26

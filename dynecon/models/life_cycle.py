@@ -12,7 +12,7 @@ from __future__ import annotations
 import math
 import warnings
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from itertools import permutations
 from typing import Any
 
@@ -44,7 +44,8 @@ Array = npt.NDArray[np.float64]
 
 CALIBRATION_SOURCE = (
     "Hubmer, Halvorsen, Salgado and Ozkan (2026), replication package doi:10.5281/zenodo.20752290 "
-    "(CC BY 4.0); Norway, annual; average labour income per person is 1."
+    "(CC BY 4.0); Norway, annual; labour income per person averages 1 before "
+    "transitory shocks and superstars."
 )
 
 FIRST_AGE, WORK_YEARS = 24, 42
@@ -60,7 +61,7 @@ PARAMS: dict[str, Param] = {
     "bequest_shift": Param(1.0, bounds=(1e-6, 1e6), description="Bequest that counts as a start"),
     "star_level": Param(0.0, bounds=(0.0, 10.0), description="Log earnings of a superstar"),
     "star_exit": Param(0.355579068, bounds=(0.001, 1.0), description="Chance to stop being one"),
-    "star_share": Param(0.0, bounds=(0.0, 0.05), description="Share of workers who are superstars"),
+    "star_share": Param(0.0, bounds=(0.0, 0.05), description="Long-run share of superstars"),
     "type_persistence": Param(
         0.24, bounds=(0.0, 0.95), description="Similarity of parent and child"
     ),
@@ -75,18 +76,12 @@ PARAMS: dict[str, Param] = {
     ),
 }
 
-#: The first three are the paper's parameters. Its warm-glow parameters have no steady state (the
-#: largest fortunes grow from each generation to the next), so that entry is our own: it gives a
-#: similar wealth-to-income ratio and top 0.1% share.
+#: The paper's parameters for three of its six models. Those of its warm-glow model are refused: the
+#: largest fortunes grow from each generation to the next, so there is no steady state.
 CALIBRATIONS: dict[str, dict[str, float]] = {
     "basic": {},
     "superstar": {"beta": 0.971747094, "star_level": 4.683870269, "star_share": 0.0004279},
     "stochastic_beta": {"beta": 0.848141471, "beta_sd": 0.112723051},
-    "warm_glow": {
-        "beta": 0.890414,
-        "bequest_weight": 343.1274,
-        "bequest_shift": 40.0,
-    },
 }
 
 DEFAULTS: dict[str, Any] = {
@@ -125,10 +120,12 @@ _BLIP = ((-2.114226228, -2.554628547, 0.488426314), -1.815640458, (0.179254392, 
 _PENSION_AT = np.array(
     [0.3175, 0.5139, 0.6253, 0.7266, 0.8186, 0.9191, 1.0352, 1.1794, 1.4322, 2.4322]
 )
-_PENSION = 2.212 * np.array(
+# The program's factor is 2.212, next to a formula that does not stop at the right income group.
+# With the right group, 1.868 gives the same average pension.
+_PENSION = 1.868 * np.array(
     [0.9965, 0.6860, 0.5983, 0.5235, 0.4646, 0.4138, 0.3760, 0.3446, 0.2999, 0.1906]
 )
-_PENSION_TOP = 2.212 * 0.0341
+_PENSION_TOP = 1.868 * 0.0341
 
 _BEQUEST_RATES = np.array([0.0, 0.007, 0.021, 0.059, 0.105, 0.111, 0.134, 0.15])
 _BEQUEST_FROM = np.array(
@@ -167,7 +164,6 @@ class LifeCyclePopulation:
     #: Generations followed and how much the last one differed from the one before.
     generations: int
     residual: float
-    _step: Any = field(repr=False)
 
     @property
     def assets(self) -> Array:
@@ -180,6 +176,8 @@ class LifeCyclePopulation:
     def _sample(self, ages: tuple[int, int]) -> tuple[Array, Array, Array]:
         """Wealth, after-tax income and weight of everyone in an age range."""
         first, last = self._index(ages[0]), self._index(ages[1])
+        if first > last:
+            raise ValidationError(f"ages must run from young to old, got {ages}")
         a, wealth, income, weight = self.assets, [], [], []
         for life, mass in zip(self.lives, self.mass, strict=True):
             p = life.problem
@@ -268,10 +266,7 @@ class LifeCyclePopulation:
         if tuple(started_between) != (0.0, 1.0):
             begin = np.stack([mass[t][0] * chance[t][0] for t in types]).sum((0, 2))
             part = _between(begin, *started_between)
-            mass = [
-                _live(self.lives[t], mass[t][0] * part[:, None], self._step, T + 1)[0]
-                for t in types
-            ]
+            mass = [_live(self.lives[t], mass[t][0] * part[:, None], T + 1)[0] for t in types]
         wealth, income, returns = np.empty(T + 1), np.empty(T), np.empty(T)
         for h in range(T + 1):
             m = [mass[t][h] * chance[t][h] for t in types]
@@ -526,6 +521,7 @@ def _fortune_growth(lives: list[LifeCycleSolution], child: Array) -> float:
     """Expected log growth of a very large fortune from one 24-year-old to the next.
 
     Labour income does not matter for such a fortune, so its path is followed without grid noise.
+    It is minus infinity if some people leave nothing, as they do without a bequest motive.
     """
     growth = np.empty(len(lives))
     for t, life in enumerate(lives):
@@ -544,10 +540,11 @@ def _fortune_growth(lives: list[LifeCycleSolution], child: Array) -> float:
 
 
 def _live(
-    life: LifeCycleSolution, start: Array, step: Any, years: int | None = None
+    life: LifeCycleSolution, start: Array, years: int | None = None
 ) -> tuple[list[Array], Array]:
     """People by wealth and state at each age, and the wealth of those who die."""
     p, a = life.problem, life.problem.assets
+    step = resolve_backend("distribution_lottery", backend=None)[1]
     mass, left, m = [], np.zeros(a.size), start
     for h in range(len(p.income) if years is None else years):
         mass.append(m)
@@ -581,13 +578,18 @@ def population(**overrides: Any) -> LifeCyclePopulation:
     Start from one of the paper's theories with ``population(**CALIBRATIONS["superstar"])``. Prices
     are given: nothing here makes the capital market clear.
     """
-    from scipy.sparse.linalg import LinearOperator, eigs
+    from scipy.sparse.linalg import ArpackError, LinearOperator, eigs
 
     o = split_overrides(overrides, {**{k: q.value for k, q in PARAMS.items()}, **DEFAULTS}, "model")
     _check(o)
+    if o["star_level"] != 0.0 and o["star_share"] == 0.0:
+        raise ValidationError("star_level has no effect without a star_share")
     problems, child, first = _problems(o)
     lives = [solve_life_cycle(p) for p in problems]
-    growth = _fortune_growth(lives, child)
+    growth = -math.inf
+    if o["bequest_weight"] > 0.0:  # on a very long grid, so that a_max does not matter
+        vast = _problems({**o, "a_max": max(o["a_max"], 1e10)})[0]
+        growth = _fortune_growth([solve_life_cycle(p) for p in vast], child)
     if growth >= 0.0:
         raise ConvergenceError(
             f"the largest fortunes grow by {growth:.1%} from each generation to the next, so there "
@@ -601,7 +603,7 @@ def population(**overrides: Any) -> LifeCyclePopulation:
 
     def generation(newborns: Array) -> tuple[Array, list[list[Array]], Array]:
         born = newborns.reshape(n_types, a.size)
-        out = [_live(x, born[t][:, None] * first, step) for t, x in enumerate(lives)]
+        out = [_live(x, born[t][:, None] * first) for t, x in enumerate(lives)]
         left = np.stack([z[1] for z in out])
         kept = [np.asarray(step(z[:, None].copy(), k_net, w_net), np.float64)[:, 0] for z in left]
         return child.T @ np.stack(kept), [z[0] for z in out], left
@@ -626,9 +628,12 @@ def population(**overrides: Any) -> LifeCyclePopulation:
             matvec=lambda x: generation(np.asarray(x))[0].ravel(),
             dtype=float,
         )
-        _, vector = eigs(operator, k=1, v0=born.ravel(), tol=o["tol"] * 0.01)
-        steady = np.abs(vector[:, 0].real)
-        born = (steady / steady.sum()).reshape(born.shape)
+        try:
+            _, vector = eigs(operator, k=1, v0=born.ravel(), tol=o["tol"] * 0.01)
+            steady = np.abs(vector[:, 0].real)
+            born = (steady / steady.sum()).reshape(born.shape)
+        except ArpackError:
+            pass  # the check below decides
         follow(25)
     if residual > o["tol"]:
         raise ConvergenceError(
@@ -643,4 +648,4 @@ def population(**overrides: Any) -> LifeCyclePopulation:
             GridWarning,
             stacklevel=2,
         )
-    return LifeCyclePopulation(o, lives, child, born, mass, left, count, residual, step)
+    return LifeCyclePopulation(o, lives, child, born, mass, left, count, residual)

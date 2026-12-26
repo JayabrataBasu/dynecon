@@ -86,7 +86,7 @@ META: dict[str, dict[str, str]] = {
     "life_cycle": {
         "equations": "$c+a'=R(a)+y_h(e,\\varepsilon)$ from age 24 to 100; $V_h=\\max u(c)+\\beta s_hE V_{h+1}(a')+(1-s_h)\\,\\omega\\,u(b(a')+\\kappa)$. A child inherits $b(a')$ after tax; log earnings are a random walk plus a blip, both mixtures of two normals.",
         "method": "Endogenous grid by age; exact bin-to-bin earnings chances; histogram by type and age; the steady state across generations directly from its linear map; the past of any wealth group by running the chances backwards.",
-        "benchmark": "Hubmer, Halvorsen, Salgado and Ozkan (2026), Table II, columns Basic and Superstar.",
+        "benchmark": "Hubmer, Halvorsen, Salgado and Ozkan (2026), Table II, panel A and the top-group split of panel B, columns Basic and Superstar.",
         "test": "Closed form with bequests, brute force, infinite-horizon limit; people, bequests and budgets add up; wealth, top shares and the reasons for the top gap against the paper; endless fortunes refused.",
         "example": "from dynecon.models.life_cycle import CALIBRATIONS\nx = life_cycle.population(**CALIBRATIONS['superstar']); x.moments()",
     },
