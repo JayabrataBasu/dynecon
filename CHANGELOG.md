@@ -5,6 +5,10 @@ All notable changes are recorded here ([Keep a Changelog](https://keepachangelog
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-26
+
+Headline: households can now differ permanently, and the library measures who spends a windfall.
+
 ### Added
 
 - Built-in model `household_types`: populations whose permanent types differ in patience or returns, with
