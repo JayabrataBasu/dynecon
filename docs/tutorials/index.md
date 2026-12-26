@@ -17,4 +17,5 @@ fails the build. They are stored as jupytext Markdown; `jupytext --to ipynb file
 09_policy_welfare
 10_exact_gradient_smm
 11_who_spends_a_windfall
+12_should_capital_be_taxed
 ```

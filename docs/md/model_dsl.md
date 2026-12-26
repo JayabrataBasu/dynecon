@@ -52,6 +52,14 @@ compiled kernels (kernels receive arrays computed from them), so you never write
 Brock-Mirman uses the same template with `resources = z * k**alpha` and
 `marginal_return = alpha * z * k**(alpha - 1)`.
 
+## Letting households choose their hours
+
+Two more fields add a labour choice to a `saving` problem: `net_wage(z, p)`, the after-tax pay per
+hour, and `hours(c, w, p)`, the best hours given consumption and that wage. The other callables then
+take one more argument: `utility(c, h, p)`, `marginal_utility(c, w, p)` and
+`inverse_marginal_utility(x, w, p)`, both evaluated at the best hours. Leave labour income out of
+`resources`. EGM only; `policy["hours"]` holds the answer. `dynecon.models.aiyagari_labour` is a complete example.
+
 ## Templates
 
 | Template | Contract | Solved by |

@@ -105,7 +105,9 @@ def test_lucas_tree_log_utility_and_crra() -> None:
 def test_all_models_smoke() -> None:
     assert models.available() == [
         "aiyagari",
+        "aiyagari_labour",
         "brock_mirman",
+        "capital_tax",
         "consumption_savings",
         "household_types",
         "huggett",
@@ -113,12 +115,16 @@ def test_all_models_smoke() -> None:
         "mccall",
         "nk3",
         "olg2",
+        "public_debt",
         "rbc",
         "search",
     ]
     quick = {
         "aiyagari": dict(r=0.03, n_a=60, n_z=3),
+        "aiyagari_labour": dict(r=0.03, n_a=60, n_z=3),
         "huggett": dict(r=0.02, n_a=60, n_z=3),
+        "capital_tax": dict(n_a=60),
+        "public_debt": dict(n_a=60, n_z=3),
         "consumption_savings": dict(n_a=60, n_z=3),
         "household_types": dict(n_a=60, n_persistent=3, n_transitory=3, survival=1.0),
     }
@@ -133,3 +139,28 @@ def test_all_models_smoke() -> None:
         ):
             sim = ek.simulate(sol, n_periods=1000, rng=0)
             assert sim.n_periods == 1000
+
+
+@pytest.mark.parametrize("name", models.available())
+def test_with_params_equals_a_rebuild(name: str) -> None:
+    """Otherwise estimation moves a parameter that the model ignores. Only grids are held fixed."""
+    model = models.load(name).compile()
+    tried = 0
+    for key, value in model.parameters.values.items():
+        if model.parameters[key].derived is not None:
+            with pytest.raises(ek.errors.ValidationError, match="follows"):
+                model.with_params(**{key: value})
+            continue
+        new = 0.99 * value if value else 0.01
+        try:
+            rebuilt = models.load(name, **{key: new}).compile()
+        except ek.errors.ValidationError as err:
+            assert "unknown" not in str(err), (key, err)
+            continue  # outside what the model allows
+        changed = model.with_params(**{key: new})
+        assert changed.parameters.values == rebuilt.parameters.values, key
+        for shock, process in changed.shocks.items():
+            np.testing.assert_array_equal(process.values, rebuilt.shocks[shock].values)
+            np.testing.assert_array_equal(process.P, rebuilt.shocks[shock].P)
+        tried += 1
+    assert tried > 0

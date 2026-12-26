@@ -79,18 +79,33 @@ def egm_step(
     gross_next: Array,
     m_grid: Array,
     backend: str | None = None,
+    wage: Array | None = None,
+    c_limit: Array | None = None,
 ) -> Array:
-    """Consumption on the grid today, given consumption and the gross return next period."""
+    """Consumption on the grid today, given consumption and the gross return next period.
+
+    With a labour choice ``m_grid`` is cash before labour income, ``wage`` the net wage today per
+    shock state and ``c_limit`` the output of :func:`constrained_consumption` for the two.
+    """
     mu_fn, inv_mu_fn = prob.marginal_utility, prob.inverse_marginal_utility
     assert mu_fn is not None and inv_mu_fn is not None
-    mu_next = np.asarray(mu_fn(c_next, p))  # u'(c(a'_k, z'_j)) on the grid
+    w = () if wage is None else (wage,)  # extra argument when households choose hours
+    mu_next = np.asarray(mu_fn(c_next, *w, p))  # u'(c(a'_k, z'_j)) on the grid
     rhs = beta * ((gross_next * mu_next) @ P.T)  # [k, j]
-    c_end = np.asarray(inv_mu_fn(rhs, p), dtype=np.float64)
+    c_end = np.asarray(inv_mu_fn(rhs, *w, p), dtype=np.float64)
     m_end = c_end + a[:, None]
+    if prob.hours is not None:
+        assert wage is not None and c_limit is not None
+        m_end = m_end - wage * np.asarray(prob.hours(c_end, wage, p))
     if np.any(np.diff(m_end, axis=0) <= 0.0):
         raise ModelSpecificationError(
             "endogenous grid is not monotone; the problem is non-concave, use method='vfi'"
         )
+    if c_limit is not None:  # the constrained segment is not linear in cash, but known exactly
+        free: Array = linear_interp_columns(
+            m_grid.T, m_end.T, c_end.T, extrapolate="linear", backend=backend, check=False
+        ).T
+        return np.asarray(np.where(m_grid < m_end[0], c_limit, free), dtype=np.float64)
     constrained = m_grid[0] < m_end[0]  # per shock state: the borrowing constraint binds
     x0 = np.where(constrained, m_grid[0], m_end[0] - 1.0)
     f0 = np.where(constrained, m_grid[0] - a[0], c_end[0] - 1.0)
@@ -100,6 +115,50 @@ def egm_step(
         m_grid.T, xk.T, fk.T, extrapolate="linear", backend=backend, check=False
     ).T
     return out
+
+
+def constrained_consumption(
+    prob: SavingProblem, p: Any, cash: Array, wage: Array, a_min: float
+) -> Array:
+    """Consumption of a household that chooses hours and leaves with ``a_min``.
+
+    Solves ``c - w h(c, w) = cash - a_min``, whose left side rises with ``c``, by bisection in logs.
+    """
+    assert prob.hours is not None
+    hours, x = prob.hours, cash - a_min
+
+    def gap(c: Array) -> Array:
+        out: Array = c - wage * np.asarray(hours(c, wage, p)) - x
+        return out
+
+    hi = np.maximum(1.0, x + wage * np.asarray(hours(np.ones_like(x), wage, p)))
+    lo = hi.copy()
+    for _ in range(200):
+        above = gap(lo) > 0.0
+        if not above.any():
+            break
+        lo = np.where(above, 0.1 * lo, lo)
+    else:
+        raise ModelSpecificationError(
+            "some state has no positive consumption at the borrowing limit, whatever the hours"
+        )
+    for _ in range(70):
+        mid = np.sqrt(lo * hi)
+        above = gap(mid) > 0.0
+        lo, hi = np.where(above, lo, mid), np.where(above, mid, hi)
+    return np.asarray(np.sqrt(lo * hi), dtype=np.float64)
+
+
+def _labour_terms(
+    prob: SavingProblem, p: Any, z: Array, cash: Array, a_min: float
+) -> tuple[Array | None, Array | None]:
+    """Net wage per shock state and consumption at the borrowing limit (None with fixed hours)."""
+    if prob.net_wage is None:
+        return None, None
+    wage = np.broadcast_to(
+        np.asarray(prob.net_wage(z[None, :], p), dtype=np.float64), (1, z.shape[0])
+    )
+    return wage, constrained_consumption(prob, p, cash, wage, a_min)
 
 
 def solve_egm(
@@ -144,10 +203,12 @@ def solve_egm(
             stacklevel=2,
         )
 
-    def operator(C: Array) -> Array:
-        return egm_step(C, prob, p, beta, a, P, gross, m_grid, backend)
+    wage, c_limit = _labour_terms(prob, p, z, m_grid, a_min)
+    C0 = np.maximum(m_grid - a_min, 1e-8) if c_limit is None else c_limit
 
-    C0 = np.maximum(m_grid - a_min, 1e-8)
+    def operator(C: Array) -> Array:
+        return egm_step(C, prob, p, beta, a, P, gross, m_grid, backend, wage, c_limit)
+
     if initial is not None and np.shape(initial) == C0.shape and np.all(np.asarray(initial) > 0):
         C0 = np.array(initial, dtype=np.float64)
 
@@ -177,6 +238,10 @@ def solve_egm(
     if res is None or not np.isfinite(res.x).all():
         res = run(0)  # acceleration is an optimisation only: the plain iteration is the fallback
     cons = res.x
+    labour: dict[str, Array] = {}
+    if prob.hours is not None and wage is not None:
+        labour["hours"] = np.asarray(prob.hours(cons, wage, p), dtype=np.float64)
+        m_grid = m_grid + wage * labour["hours"]
     a_next = m_grid - cons
     sol = Solution(
         method="egm",
@@ -188,7 +253,7 @@ def solve_egm(
         model_name=model.name,
         params=model.parameters.values,
         grids={prob.asset: a, **({prob.shock: z} if prob.shock else {})},
-        policy={prob.control: cons, f"{prob.asset}_next": a_next, "cash_on_hand": m_grid},
+        policy={prob.control: cons, f"{prob.asset}_next": a_next, "cash_on_hand": m_grid, **labour},
         value=None,
         diagnostics={
             "monotone_policy": policy_monotone_in_assets(a_next),

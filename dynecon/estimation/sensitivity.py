@@ -117,6 +117,8 @@ def stationary_moments(  # noqa: C901 - one differentiation pipeline; steps are 
     prob = model.problem
     if not isinstance(prob, SavingProblem) or not prob.supports_egm:
         raise ValidationError("exact derivatives need a 'saving' problem that supports EGM")
+    if prob.chooses_hours:
+        raise ValidationError("exact derivatives do not support a labour choice")
     shock_name, mu_fn = prob.shock, prob.marginal_utility
     inv_mu_fn, ret_fn = prob.inverse_marginal_utility, prob.marginal_return
     if shock_name is None or mu_fn is None or inv_mu_fn is None or ret_fn is None:

@@ -11,7 +11,7 @@ TUTORIALS = sorted((ROOT / "docs" / "tutorials").glob("[0-9][0-9]_*.md"))
 
 
 def test_all_tutorials_exist() -> None:
-    assert len(TUTORIALS) == 11
+    assert len(TUTORIALS) == 12
 
 
 @pytest.mark.slow

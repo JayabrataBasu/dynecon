@@ -7,7 +7,7 @@ economic model; keeping them declarative separates economic intent from numerics
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
@@ -40,6 +40,9 @@ class Param:
     Economics note:
     Parameters map structural primitives such as preferences, technology and policy
     constants into executable model code; ``free`` marks those to be estimated.
+
+    ``derived`` computes the value from the dictionary of all values, so that it stays right when
+    :meth:`CompiledModel.with_params` changes another parameter; it cannot be set itself.
     """
 
     value: float
@@ -48,6 +51,7 @@ class Param:
     description: str = ""
     transform: Literal["auto", "none", "log", "logit"] = "auto"
     prior: Any = None
+    derived: Callable[[dict[str, float]], float] | None = None
 
 
 @dataclass(frozen=True)
@@ -207,9 +211,14 @@ class ParameterSet:
         for n in overrides:
             if n not in self._params:
                 raise ValidationError(f"unknown parameter {n!r}; known: {list(self._params)}")
+            if self._params[n].derived is not None:
+                raise ValidationError(f"parameter {n!r} follows from the others; it cannot be set")
         new = dict(self._params)
         for n, v in overrides.items():
             new[n] = replace(new[n], value=float(v))
+        for n, q in new.items():  # in the order declared: each may use the ones before it
+            if q.derived is not None:
+                new[n] = replace(q, value=float(q.derived({k: x.value for k, x in new.items()})))
         return ParameterSet(new)
 
     def _kind(self, name: str) -> str:

@@ -55,6 +55,27 @@ META: dict[str, dict[str, str]] = {
         "test": "Market clearing, $r^*$ decreasing in income risk, warm starts save iterations.",
         "example": "eq = aiyagari.equilibrium(sigma=2.0, rho=0.9, sigma_e=0.2)",
     },
+    "aiyagari_labour": {
+        "equations": "$u=\\frac{c^{1-\\sigma}}{1-\\sigma}-\\psi\\frac{h^{1+1/\\varphi}}{1+1/\\varphi}$, $c+a'=(1+r)a+w(r)zh$, $\\psi h^{1/\\varphi}=w(r)z\\,c^{-\\sigma}$; firms as in `aiyagari`.",
+        "method": "EGM with the hours condition solved in closed form + Young distribution + Brent on $K/L$.",
+        "benchmark": "The `aiyagari` economy as the Frisch elasticity goes to zero.",
+        "test": "First-order conditions and the Euler inequality at the borrowing limit; goods market clears; convergence to fixed hours.",
+        "example": "eq = aiyagari_labour.equilibrium(frisch=0.5); eq.aggregates['hours']",
+    },
+    "public_debt": {
+        "equations": "$u=\\frac{(c^{\\eta}(1-h)^{1-\\eta})^{1-\\sigma}}{1-\\sigma}$, $c+(1+g)a'=(1+(1-\\tau)r)a+(1-\\tau)wzh+\\chi$; $\\gamma+\\chi+(r-g)b=\\tau(1-\\delta k+rb)$; $\\int a=k+b$.",
+        "method": "EGM with hours, then a search for the interest rate and labour supply that clear both markets.",
+        "benchmark": "Aiyagari and McGrattan (1998), benchmark and robustness cases.",
+        "test": "Interest rate, tax rate, hours and welfare against the paper; goods market and government budget.",
+        "example": "us, none = public_debt.equilibrium(), public_debt.equilibrium(debt=0.0); public_debt.welfare_gain(us, none)",
+    },
+    "capital_tax": {
+        "equations": "$c+a'=(1+(1-\\tau_k)r)a+(1-\\tau_n)wz$; $B_{t+1}=(1+(1-\\tau_k)r_t)B_t+G-\\tau_kr_tK_t-\\tau_nw_t$; $\\int a=K+B$.",
+        "method": "EGM steady states; capital path by accelerated damped iteration, labour tax by secant steps on public debt.",
+        "benchmark": "Domeij and Heathcote (2004), Tables 3 to 5, benchmark economy.",
+        "test": "Both steady states, welfare gains and support for abolishing the capital tax against the paper; goods market and government budget along the path.",
+        "example": "x = capital_tax.reform(capital_tax.equilibrium(), 0.0); x.average_gain, x.in_favour",
+    },
     "household_types": {
         "equations": "Household as consumption-savings with log utility; $\\ln z$ is an AR(1) plus an i.i.d. shock, each arriving with a fixed probability; a share $1-s$ dies each quarter and is replaced by newborns with $a=0$. Types differ in $\\beta$ or $r$.",
         "method": "EGM per type + histogram with death; Brent on the discount factor for a wealth target, or on the interest rate for market clearing.",
@@ -133,7 +154,7 @@ Structural options (not parameters): {opts}.
 ```python
 import dynecon as ek
 from dynecon import models
-{("from dynecon.models import " + name) if name in ("aiyagari", "household_types", "huggett", "mccall") else ""}
+{("from dynecon.models import " + name) if name in ("aiyagari", "aiyagari_labour", "public_debt", "capital_tax", "household_types", "huggett", "mccall") else ""}
 {meta["example"]}
 ```
 

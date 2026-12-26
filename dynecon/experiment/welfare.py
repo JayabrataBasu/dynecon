@@ -39,7 +39,8 @@ def evaluate_policy_value(solution: Solution) -> Array:
     if np.any(cons <= 0.0):
         raise ValidationError("policy has non-positive consumption")
     beta = model.parameters.values[prob.discount]
-    u = np.asarray(prob.utility(cons, model.p), dtype=np.float64)
+    hours = (solution.policy["hours"],) if prob.chooses_hours else ()
+    u = np.asarray(prob.utility(cons, *hours, model.p), dtype=np.float64)
     T = build_transition_matrix(solution)
     n = T.shape[0]
     v = spsolve((identity(n, format="csc") - beta * T).tocsc(), u.ravel())
@@ -93,6 +94,9 @@ def cev(base: Solution, reform: Solution, distribution: Array | None = None) -> 
     sigma = base.model.parameters.values["sigma"]
     prob = base.model.problem
     assert isinstance(prob, SavingProblem)
+    if prob.chooses_hours or base.model.parameters.values.get("frisch", 0.0) > 0.0:
+        # with frisch > 0 the control of capital_tax is consumption net of the cost of effort
+        raise ValidationError("cev assumes that utility depends on consumption only")
     beta = base.model.parameters.values[prob.discount]
     vb = base.value if base.value is not None else evaluate_policy_value(base)
     vr = reform.value if reform.value is not None else evaluate_policy_value(reform)

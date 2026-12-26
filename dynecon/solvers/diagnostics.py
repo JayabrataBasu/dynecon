@@ -74,13 +74,20 @@ def euler_error_grid(solution: Solution) -> npt.NDArray[np.float64]:
     beta = model.parameters.values[prob.discount]
     interior = (a_next > a[0] + 1e-9 * (1.0 + abs(a[0]))) & (a_next < a[-1]) & (cons > 0.0)
     rhs = np.zeros_like(cons)
+
+    def wage(z: npt.NDArray[np.float64]) -> tuple[npt.NDArray[np.float64], ...]:
+        """The extra argument of the marginal utilities when households choose hours."""
+        return () if prob.net_wage is None else (np.asarray(prob.net_wage(z, p)),)
+
     for jp in range(shock.values.shape[0]):
         c_next = linear_interp_1d(a_next, a, cons[:, jp])
         gross = np.broadcast_to(
             np.asarray(prob.marginal_return(a_next, shock.values[jp], p)), cons.shape
         )
-        rhs += shock.P[:, jp][None, :] * gross * np.asarray(prob.marginal_utility(c_next, p))
-    c_imp = np.asarray(prob.inverse_marginal_utility(beta * rhs, p), dtype=np.float64)
+        mu_next = prob.marginal_utility(c_next, *wage(shock.values[jp]), p)
+        rhs += shock.P[:, jp][None, :] * gross * np.asarray(mu_next)
+    today = wage(shock.values[None, :])
+    c_imp = np.asarray(prob.inverse_marginal_utility(beta * rhs, *today, p), dtype=np.float64)
     with np.errstate(divide="ignore", invalid="ignore"):
         err = np.log10(np.maximum(np.abs(1.0 - c_imp / cons), 1e-16))
     return np.where(interior & np.isfinite(err), err, np.nan)

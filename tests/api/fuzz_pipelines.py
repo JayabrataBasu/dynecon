@@ -10,6 +10,7 @@ from __future__ import annotations
 import functools
 import importlib
 import os
+from functools import cache
 from types import SimpleNamespace
 from typing import Any
 
@@ -54,7 +55,9 @@ from dynecon.model.shocks import discretize_shock
 from dynecon.model.validation import validate_model
 from dynecon.models import (
     aiyagari,
+    aiyagari_labour,
     brock_mirman,
+    capital_tax,
     consumption_savings,
     household_types,
     huggett,
@@ -62,6 +65,7 @@ from dynecon.models import (
     mccall,
     nk3,
     olg2,
+    public_debt,
     rbc,
     search,
     utility,
@@ -83,6 +87,11 @@ from dynecon.solvers.pricing import price_one_period_claim, solve_pricing
 from dynecon.solvers.registry import resolve_config
 
 
+@cache
+def _tax_economy():
+    return capital_tax.equilibrium(n_a=60)
+
+
 def _optional(module: str, name: str) -> Any:
     try:
         return getattr(importlib.import_module(module), name)
@@ -101,6 +110,7 @@ kalman_loglik_jax = _optional("dynecon.estimation.kalman_jax", "kalman_loglik_ja
 
 # ---- exemptions: public functions with nothing to fuzz, each with its reason --------------------
 EXEMPT_PIPELINES: dict[str, str] = {
+    "models._household_path.household_path": "internal; inputs are checked by aiyagari.transition and capital_tax.reform, both fuzzed",
     "data.fred.fetch_fred": "network download of a FRED series; its text parser parse_fred_csv is fuzzed",
     "backends.available_backends": "takes no arguments",
     "backends.describe": "takes no arguments",
@@ -183,7 +193,7 @@ def _solve_model(a: tuple[str, dict[str, Any]]) -> Any:
 
 
 BUILDERS = (
-    aiyagari.build, brock_mirman.build, consumption_savings.build, household_types.build, huggett.build, lucas_tree.build,
+    aiyagari.build, aiyagari_labour.build, public_debt.build, brock_mirman.build, capital_tax.build, consumption_savings.build, household_types.build, huggett.build, lucas_tree.build,
     mccall.build, nk3.build, olg2.build, rbc.build, search.build,
 )  # fmt: skip
 
@@ -619,6 +629,22 @@ PIPELINES.update(
         "huggett.equilibrium": Target(
             lambda a: huggett.equilibrium(**a[1]), model_call(only=("huggett",)),
             (huggett.equilibrium,), min_valid=0.05, max_examples=15,
+        ),
+        "aiyagari_labour.equilibrium": Target(
+            lambda a: aiyagari_labour.equilibrium(**a[1]), model_call(only=("aiyagari_labour",)),
+            (aiyagari_labour.equilibrium,), min_valid=0.05, max_examples=15,
+        ),
+        "public_debt.equilibrium": Target(
+            lambda a: (lambda e: (e, public_debt.welfare_gain(e, e)))(public_debt.equilibrium(**a[1])), model_call(only=("public_debt",)),
+            (public_debt.equilibrium, public_debt.welfare_gain), min_valid=0.0, max_examples=5,
+        ),
+        "capital_tax.equilibrium": Target(
+            lambda a: capital_tax.equilibrium(**a[1]), model_call(only=("capital_tax",)),
+            (capital_tax.equilibrium,), min_valid=0.0, max_examples=10,
+        ),
+        "capital_tax.reform": Target(
+            lambda t: capital_tax.reform(_tax_economy(), t, n_periods=5, max_iter=5), scalar(-0.3, 0.6),
+            (capital_tax.reform,), min_valid=0.0, max_examples=2,
         ),
         "aiyagari.excess_demand": Target(
             lambda a: aiyagari.excess_demand(np.resize(a[0], np.shape(a[2])), *a[1:5], SimpleNamespace(r=a[5], alpha=a[6], delta=a[7])),

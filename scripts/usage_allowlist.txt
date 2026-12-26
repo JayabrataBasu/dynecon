@@ -130,3 +130,7 @@ solve_population  # user-facing entry point or its result; exercised by tests/mo
 income_process  # user-facing entry point; exercised by tests/models/test_household_types.py
 stationary_distribution_with_death  # user-facing entry point; exercised by tests/models/test_household_types.py
 equilibrium_population  # user-facing entry point; exercised by tests/models/test_household_types.py
+welfare_gain  # user-facing entry point; exercised by tests/models/test_public_debt.py
+reform  # user-facing entry point; exercised by tests/models/test_capital_tax.py
+distributional_gain  # part of a user-facing result; exercised by tests/models/test_capital_tax.py
+TaxReform  # result of capital_tax.reform; exercised by tests/models/test_capital_tax.py

@@ -40,6 +40,8 @@ def _policies(solution: Solution) -> tuple[SavingProblem, Array, Array]:
     _, a_next, _ = _parts(solution)
     assert solution.model is not None and isinstance(solution.model.problem, SavingProblem)
     prob = solution.model.problem
+    if prob.chooses_hours:
+        raise ValidationError("spending responses do not support a labour choice yet")
     c = solution.policy[prob.control]
     return prob, c, c + a_next  # the budget constraint; VFI solutions do not store cash on hand
 

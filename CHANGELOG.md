@@ -5,6 +5,21 @@ All notable changes are recorded here ([Keep a Changelog](https://keepachangelog
 
 ## [Unreleased]
 
+### Added
+
+- Households can choose their hours: two new fields of the `saving` problem, `net_wage` and `hours`, solved by EGM.
+  VFI, `solve_many`, exact derivatives, spending responses and `cev` refuse such problems for now.
+- Built-in model `aiyagari_labour`: the Aiyagari economy with a choice of hours.
+- Built-in model `public_debt` (Aiyagari and McGrattan 1998): income tax, transfers and public debt with
+  a choice of hours and growth; `equilibrium(debt=...)` and `welfare_gain`. The paper's interest rates, tax rates and
+  hours are reproduced closely; the best debt ratio only roughly, because welfare is nearly flat in debt.
+- Built-in model `capital_tax` (Domeij and Heathcote 2004): taxes on capital, labour and consumption with
+  public debt. `reform` follows a permanent change of the capital tax through the transition and reports who gains
+  and loses. The average welfare effects of the paper's three experiments are reproduced to within 0.05 percentage
+  points.
+- Parameters can be `derived` from others and then follow them in `with_params`; `public_debt` uses this.
+- Tutorial 12, "Should capital be taxed?".
+
 ## [0.5.0] - 2026-12-26
 
 Headline: households can now differ permanently, and the library measures who spends a windfall.

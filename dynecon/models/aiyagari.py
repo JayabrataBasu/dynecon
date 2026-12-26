@@ -27,12 +27,11 @@ import numpy.typing as npt
 from dynecon.core.errors import ConvergenceWarning, GridWarning, ValidationError
 from dynecon.model import AR1Shock, Control, Model, Param, State
 from dynecon.models._equilibrium_helpers import asset_upper_bound, open_unit
+from dynecon.models._household_path import household_path
 from dynecon.models.registry import register, split_overrides
 from dynecon.models.utility import crra, crra_marginal, crra_marginal_inverse, ieee
-from dynecon.numerics._dispatch import resolve_backend
 from dynecon.numerics.fixedpoint import fixed_point
-from dynecon.simulation.distribution import TOP_MASS_WARN, aggregate, bracket, lottery_step
-from dynecon.solvers.egm import egm_step
+from dynecon.simulation.distribution import TOP_MASS_WARN, aggregate, bracket
 from dynecon.solvers.equilibrium import EquilibriumSolution, solve_stationary_equilibrium
 from dynecon.utils.validation import check_array, check_finite
 
@@ -285,12 +284,10 @@ def transition(
     eq = equilibrium(**overrides)
     hh, model, mu_ss = eq.household_solution, eq.model, eq.distribution
     assert hh is not None and model is not None and mu_ss is not None
-    prob: Any = model.problem
     p = model.p
     a = model.grids["assets"]
     shock = model.shock_process("income")
     z, P = shock.values, shock.P
-    _, lottery = resolve_backend("distribution_lottery", backend=None)
     n_t = z_path.size
     k_ss = eq.aggregates["capital_supply"]
     mu_0, k_0 = mu_ss, k_ss
@@ -307,21 +304,7 @@ def transition(
         """Household capital held after each period, and consumption, given capital ``k``."""
         nonlocal top
         r, w = prices(k)
-        policy: list[Any] = [None] * n_t
-        c_next, r_next = hh.policy["consumption"], eq.price
-        for t in range(n_t - 1, -1, -1):  # backward: policies
-            cash = (1.0 + r[t]) * a[:, None] + w[t] * z[None, :]
-            gross = np.full(cash.shape, 1.0 + r_next)
-            c_next = egm_step(c_next, prob, p, p.beta, a, P, gross, cash)
-            policy[t] = (c_next, cash - c_next)
-            r_next = r[t]
-        mu, top = mu_0, 0.0
-        held, cons = np.empty(n_t), np.empty(n_t)
-        for t, (c, a_next) in enumerate(policy):  # forward: distribution
-            cons[t] = np.sum(mu * c)
-            mu = lottery_step(mu, a, a_next, P, lottery)
-            held[t] = np.sum(mu * a[:, None])
-            top = max(top, float(mu[-1].sum()))
+        _, held, cons, top = household_path(hh, 1.0 + r, w[:, None] * z, 1.0 + eq.price, mu_0)
         return held, cons
 
     def update(x: Any) -> Any:  # x = capital / steady-state capital

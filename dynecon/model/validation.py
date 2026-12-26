@@ -98,17 +98,21 @@ def _check_saving_callables(
         if not errors and mr is not None:
             _check_marginal_return(errors, sp, p, a, z, np.broadcast_to(mr, shape))
     c = np.linspace(0.5, 1.5, 5)
-    u = _call(errors, "utility", lambda: sp.utility(c, p))
+    if not _check_labour(sp, p, Z, shape, errors):
+        return
+    w: tuple[float, ...] = (1.0,) if sp.hours is not None else ()  # extra argument with hours
+    h = () if sp.hours is None else (np.asarray(sp.hours(c, 1.0, p)),)
+    u = _call(errors, "utility", lambda: sp.utility(c, *h, p))
     if u is not None and u.shape != c.shape:
         errors.append(f"utility: returned shape {u.shape}, expected {c.shape}")
     if sp.marginal_utility is not None:
         mu_fn = sp.marginal_utility
-        mu = _call(errors, "marginal_utility", lambda: mu_fn(c, p))
+        mu = _call(errors, "marginal_utility", lambda: mu_fn(c, *w, p))
         if mu is not None and mu.shape != c.shape:
             errors.append(f"marginal_utility: returned shape {mu.shape}, expected {c.shape}")
         if mu is not None and sp.inverse_marginal_utility is not None:
             inv_fn = sp.inverse_marginal_utility
-            inv = _call(errors, "inverse_marginal_utility", lambda: inv_fn(mu, p))
+            inv = _call(errors, "inverse_marginal_utility", lambda: inv_fn(mu, *w, p))
             if inv is not None and (inv.shape != c.shape or not np.allclose(inv, c, rtol=1e-8)):
                 errors.append("inverse_marginal_utility: does not invert marginal_utility")
     partial = [
@@ -144,6 +148,28 @@ def _check_marginal_return(
             "marginal_return: differs from the slope of resources at "
             f"{np.mean(wrong):.0%} of states"
         )
+
+
+def _check_labour(
+    sp: SavingProblem, p: ParamView, Z: np.ndarray, shape: tuple[int, int], errors: list[str]
+) -> bool:
+    """Whether the labour fields are usable (or absent)."""
+    wage_fn, hours_fn = sp.net_wage, sp.hours
+    if wage_fn is None and hours_fn is None:
+        return True
+    if wage_fn is None or hours_fn is None or not sp.supports_egm:
+        errors.append("saving: a labour choice needs net_wage, hours and the EGM fields")
+        return False
+    n_before = len(errors)
+    w = _call(errors, "net_wage", lambda: wage_fn(Z, p))
+    _check_shape(errors, "net_wage", w, shape)
+    if w is not None and not np.all(w > 0.0):
+        errors.append("net_wage: must be positive in every shock state")
+    c = np.linspace(0.5, 1.5, 5)
+    h = _call(errors, "hours", lambda: hours_fn(c, 1.0, p))
+    if h is not None and (h.shape != c.shape or np.any(h < 0.0) or np.any(np.diff(h) > 0.0)):
+        errors.append("hours: must be non-negative and must not rise with consumption")
+    return len(errors) == n_before
 
 
 def _validate_saving(

@@ -4,7 +4,9 @@
 :maxdepth: 1
 
 aiyagari
+aiyagari_labour
 brock_mirman
+capital_tax
 consumption_savings
 household_types
 huggett
@@ -12,6 +14,7 @@ lucas_tree
 mccall
 nk3
 olg2
+public_debt
 rbc
 search
 ```

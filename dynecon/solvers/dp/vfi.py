@@ -68,6 +68,8 @@ def build_payoff_tensor(model: CompiledModel, max_memory_gb: float = 2.0) -> Arr
     """
     prob = model.problem
     assert isinstance(prob, SavingProblem)
+    if prob.chooses_hours:
+        raise ValidationError("vfi does not solve problems with a labour choice; use method='egm'")
     a = model.grids[prob.asset]
     z = model.shock_process(prob.shock).values
     n_a, n_z = a.shape[0], z.shape[0]

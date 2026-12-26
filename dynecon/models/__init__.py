@@ -2,7 +2,9 @@
 
 from dynecon.models import (  # noqa: F401
     aiyagari,
+    aiyagari_labour,
     brock_mirman,
+    capital_tax,
     consumption_savings,
     household_types,
     huggett,
@@ -10,6 +12,7 @@ from dynecon.models import (  # noqa: F401
     mccall,
     nk3,
     olg2,
+    public_debt,
     rbc,
     search,
 )

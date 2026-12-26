@@ -30,6 +30,15 @@ class SavingProblem:
     holding the chance to live another period, if households can die: newborns replace the dead,
     with the lowest assets on the grid and a draw from the stationary shock distribution. The
     discount factor must already include it.
+
+    Households also choose hours when ``net_wage`` and ``hours`` are given (EGM only). Then::
+
+        net_wage(z, p)  hours(c, w, p)  utility(c, h, p)
+        marginal_utility(c, w, p)  inverse_marginal_utility(x, w, p)
+
+    ``net_wage`` is after-tax pay per hour; ``hours`` is the best choice given consumption (zero is
+    allowed) and must not rise with ``c``; ``marginal_utility`` is the derivative of ``utility``
+    in ``c`` at those hours; and ``resources`` leaves labour income out.
     """
 
     asset: str
@@ -42,6 +51,12 @@ class SavingProblem:
     inverse_marginal_utility: Fn | None = None
     marginal_return: Fn | None = None
     survival: str | None = None
+    net_wage: Fn | None = None
+    hours: Fn | None = None
+
+    @property
+    def chooses_hours(self) -> bool:
+        return self.hours is not None
 
     @property
     def supports_egm(self) -> bool:

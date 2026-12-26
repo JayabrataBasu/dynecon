@@ -82,6 +82,8 @@ def solve_many(
     prob = model.problem
     if not isinstance(prob, SavingProblem) or not prob.supports_egm:
         raise ValidationError("solve_many needs a 'saving' problem with marginal fields (EGM)")
+    if prob.chooses_hours:
+        raise ValidationError("solve_many does not support a labour choice")
     mu_fn, inv_fn, ret_fn = (
         prob.marginal_utility,
         prob.inverse_marginal_utility,
